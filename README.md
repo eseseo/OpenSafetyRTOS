@@ -267,6 +267,31 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure --no-tests=error
 ```
 
+### Configured safety channels
+
+At boot the integrator calls `safety_channel_open` once while the publisher
+and monitor interrupt are stopped. A read-only channel configuration binds
+the shared slot, schema, sender clock, maximum age and failure threshold.
+Keep the monitor and its expected sequence in SafetyFunction memory. Map the
+slot and sender sequence into the single QM publisher's region.
+
+The application sends a value through its configured channel:
+
+```c
+const uint8_t sample = 37U;
+safety_status_t status = safety_channel_send(&sample_channel, &sample, sizeof(sample));
+```
+
+On each configured sampling period the safety ISR calls
+`safety_channel_receive` with its own time, output buffer and capacity,
+and uses the output only on `SAFETY_OK`. Both clocks must share a millisecond
+epoch. Each successful send replaces the single slot; schedule one publication
+per receive cycle. Missed and duplicate publications count toward controlled
+stop. Reopen only during a coordinated restart of both endpoints, before
+enabling tasks and interrupts. An independent publisher restart needs a
+product-specific recovery policy. The AN386 integration test demonstrates
+the QM send and ISR receive calls.
+
 ### FreeRTOS boot test in QEMU
 
 Install Python 3 and `qemu-system-arm`, and use an Arm GNU Toolchain with Newlib headers and libraries.

@@ -101,7 +101,7 @@ static safety_status_t mailbox_validate(const safety_mailbox_rx_t *rx,
         /* (2) Timestamp freshness check (unsigned wrap-safe difference) */
         now = rx->ops->get_tick_ms(rx->ops->ctx);
         age = now - snap->timestamp_ms;
-        if (age > SAFETY_MAILBOX_MAX_AGE_MS)
+        if (age > rx->max_age_ms)
         {
             status = SAFETY_ERR_STALE;
         }
@@ -135,6 +135,8 @@ safety_status_t safety_mailbox_rx_init(safety_mailbox_rx_t *rx,
     {
         rx->ops = ops;
         rx->expected_sequence = 0U;
+        rx->max_age_ms = SAFETY_MAILBOX_MAX_AGE_MS;
+        rx->failure_limit = SAFETY_MAILBOX_FAILURE_LIMIT;
         rx->consecutive_failures = 0U;
         status = SAFETY_OK;
     }
@@ -184,7 +186,7 @@ safety_status_t safety_mailbox_receive(safety_mailbox_rx_t *rx,
                 /* Consecutive-failure escalation (SSR-017): the limit-th
                  * consecutive validation failure requests Level 2. */
                 rx->consecutive_failures++;
-                if (rx->consecutive_failures >= SAFETY_MAILBOX_FAILURE_LIMIT)
+                if (rx->consecutive_failures >= rx->failure_limit)
                 {
                     rx->ops->escalate_level2(rx->ops->ctx);
                     rx->consecutive_failures = 0U;

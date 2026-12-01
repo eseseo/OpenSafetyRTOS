@@ -35,6 +35,66 @@ static void reset(void *ctx)
     UT_CHECK(false);
 }
 
+static uint32_t sender_ms(void)
+{
+    return 100U;
+}
+
+static void test_configured_channel(void)
+{
+    fixture_t test = { 0 };
+    const safety_ss_ops_t ops = { .suspend_qm = suspend_qm, .app_notify = notify,
+                                  .system_reset = reset, .ctx = &test };
+    safety_channel_storage_t storage = { .slot = { .committed = 1U }, .next_sequence = 77U };
+    safety_channel_config_t config = { .storage = &storage, .schema_id = 1U,
+        .max_age_ms = 2U, .failure_limit = 2U, .sender_ms = sender_ms };
+    safety_channel_monitor_t monitor = { 0 };
+    const uint8_t value = 42U;
+    uint8_t out = 0U;
+    UT_CHECK(safety_channel_receive(NULL, 100U, &out, 1U, NULL) == SAFETY_ERR_PARAM);
+    UT_CHECK(safety_channel_receive(&monitor, 100U, &out, 1U, NULL) == SAFETY_ERR_PARAM);
+    UT_CHECK(safety_channel_open(NULL, &config, &ops, check) == SAFETY_ERR_PARAM);
+    UT_CHECK(safety_channel_open(&monitor, NULL, &ops, check) == SAFETY_ERR_PARAM);
+    safety_channel_config_t invalid = config;
+    invalid.storage = NULL;
+    UT_CHECK(safety_channel_open(&monitor, &invalid, &ops, check) == SAFETY_ERR_PARAM);
+    invalid = config;
+    invalid.sender_ms = NULL;
+    UT_CHECK(safety_channel_open(&monitor, &invalid, &ops, check) == SAFETY_ERR_PARAM);
+    invalid = config;
+    invalid.failure_limit = 0U;
+    UT_CHECK(safety_channel_open(&monitor, &invalid, &ops, check) == SAFETY_ERR_PARAM);
+    UT_CHECK(storage.slot.committed == 1U && storage.next_sequence == 77U);
+
+    UT_CHECK(safety_channel_open(&monitor, &config, &ops, check) == SAFETY_OK);
+    UT_CHECK(storage.slot.committed == 0U && storage.next_sequence == 0U);
+    UT_CHECK(safety_channel_send(NULL, &value, 1U) == SAFETY_ERR_PARAM);
+    UT_CHECK(safety_channel_send(&config, NULL, 1U) == SAFETY_ERR_PARAM);
+    UT_CHECK(safety_channel_send(&config, &value, SAFETY_MAILBOX_DATA_MAX + 1U) == SAFETY_ERR_PARAM);
+    UT_CHECK(storage.slot.committed == 0U && storage.next_sequence == 0U);
+    UT_CHECK(safety_channel_send(&config, &value, 1U) == SAFETY_OK);
+    UT_CHECK(safety_channel_receive(&monitor, 102U, &out, 1U, NULL) == SAFETY_OK);
+    UT_CHECK(out == value && storage.next_sequence == 1U);
+    UT_CHECK(safety_channel_send(&config, &value, 1U) == SAFETY_OK);
+    UT_CHECK(safety_channel_receive(&monitor, 103U, &out, 1U, NULL) == SAFETY_ERR_STALE);
+    /* A CRC-valid frame for another schema must also count toward the limit. */
+    safety_mailbox_t other = { .sequence = 1U, .timestamp_ms = 100U, .schema_id = 2U,
+                               .data_len = 1U, .data = { 10U } };
+    UT_CHECK(safety_mailbox_publish(&storage.slot, &other) == SAFETY_OK);
+    UT_CHECK(safety_channel_receive(&monitor, 102U, &out, 1U, NULL) == SAFETY_ERR_RANGE);
+    UT_CHECK(test.stops == 1U && out == value);
+
+    UT_CHECK(safety_channel_open(&monitor, &config, &ops, check) == SAFETY_OK);
+    UT_CHECK(storage.slot.committed == 0U && storage.next_sequence == 0U);
+    monitor.rx.expected_sequence = UINT32_MAX;
+    storage.next_sequence = UINT32_MAX;
+    UT_CHECK(safety_channel_send(&config, &value, 1U) == SAFETY_OK);
+    UT_CHECK(safety_channel_receive(&monitor, 100U, &out, 1U, NULL) == SAFETY_OK);
+    UT_CHECK(safety_channel_send(&config, &value, 1U) == SAFETY_OK);
+    UT_CHECK(safety_channel_receive(&monitor, 100U, &out, 1U, NULL) == SAFETY_OK);
+    UT_CHECK(storage.next_sequence == 1U);
+}
+
 int main(void)
 {
     fixture_t test = { 0 };
@@ -98,5 +158,6 @@ int main(void)
     message.crc ^= 1U;
     UT_CHECK(safety_channel_cycle(&monitor, message.timestamp_ms, &message, &out, 1U, NULL) == SAFETY_ERR_STATE);
     UT_CHECK(test.stops == 1U && monitor.state.level == SAFETY_SS_LEVEL2_CONTROLLED_STOP);
+    test_configured_channel();
     return ut_summary("channel_monitor");
 }

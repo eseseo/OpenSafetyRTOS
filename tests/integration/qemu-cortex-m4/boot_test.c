@@ -72,12 +72,23 @@ static volatile union
 {
     struct
     {
-        safety_mailbox_t mailbox;
+        safety_channel_storage_t channel;
+        uint32_t sender_clock_ms;
         uint32_t progress;
     } frame;
     uint8_t region[PROBE_REGION_BYTES];
 } shared __attribute__((aligned(PROBE_REGION_BYTES)));
 SAFETY_STATIC_ASSERT(sizeof(shared) == PROBE_REGION_BYTES, shared_region_size);
+/* IRQ8 updates the QM clock mirror. The verifier uses its own timer value. */
+static uint32_t publisher_ms(void)
+{
+    return shared.frame.sender_clock_ms;
+}
+
+static const safety_channel_config_t sample_channel = {
+    .storage = &shared.frame.channel, .schema_id = 1U, .sender_ms = publisher_ms,
+    .max_age_ms = SAFETY_MAILBOX_MAX_AGE_MS, .failure_limit = SAFETY_MAILBOX_FAILURE_LIMIT
+};
 static TaskHandle_t probe_handle;
 static safety_channel_monitor_t monitor;
 static volatile safety_ss_level_t notified_level;
@@ -167,8 +178,8 @@ static void unprivileged_probe(void *argument)
             (void)*(volatile const uint32_t *)0x40001004UL;
             osr_boot_test_fail();
 #endif
-            const safety_mailbox_t frame = { .data_len = 1U, .schema_id = 1U, .data = { 37U } };
-            if (safety_mailbox_publish(&shared.frame.mailbox, &frame) != SAFETY_OK)
+            const uint8_t sample = 37U;
+            if (safety_channel_send(&sample_channel, &sample, sizeof(sample)) != SAFETY_OK)
             {
                 osr_boot_test_fail();
             }
@@ -305,7 +316,8 @@ static void monitor_cycle(uint32_t now_ms)
     }
     if (!stop_requested)
     {
-        status = safety_channel_cycle(&monitor, now_ms, &shared.frame.mailbox, &sample, 1U, NULL);
+        shared.frame.sender_clock_ms = now_ms;
+        status = safety_channel_receive(&monitor, now_ms, &sample, sizeof(sample), NULL);
         if (status == SAFETY_OK && sample == 37U)
         {
             accepted++;
@@ -414,7 +426,7 @@ static void check_mailbox_protocol(const safety_ss_ops_t *ops)
 {
     safety_mailbox_t frame = { .schema_id = 1U, .data_len = 1U, .data = { 37U } };
     uint8_t sample = 0U;
-    volatile safety_mailbox_t *mb = &shared.frame.mailbox;
+    volatile safety_mailbox_t *mb = &shared.frame.channel.slot;
     if (safety_channel_init(&monitor, ops, sample_valid) != SAFETY_OK ||
         safety_mailbox_publish(mb, &frame) != SAFETY_OK)
     {
@@ -553,7 +565,7 @@ void osr_boot_test_main(void)
 #endif
     vector_crc = safety_crc32(osr_vectors, vector_bytes());
     if (SCB_VTOR != (uintptr_t)osr_vectors ||
-        safety_channel_init(&monitor, &state_ops, sample_valid) != SAFETY_OK ||
+        safety_channel_open(&monitor, &sample_channel, &state_ops, sample_valid) != SAFETY_OK ||
         initialized_word != INITIALIZED_WORD || shared.frame.progress != 0U
         || xTaskCreateRestrictedStatic(&probe, &probe_handle) != pdPASS
         || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,

@@ -17,12 +17,12 @@ implementation assurance and assessment for those services.
 
 ## Verification baseline
 
-Host CTest passed 10 executables. Eight AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 679/688 lines,
-290/302 branches and 89/89 MC/DC conditions across the compiled kernel and
+Host CTest passed 10 executables. Eight AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 734/743 lines,
+319/332 branches and 100/100 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The 23 additional condition pairs cover MPU validation (13), channel error
 handling (3), mailbox receiver setup (1), safe-state handling (2) and watchdog
-guard conditions (4). The 12 uncovered branch outcomes and target-specific
+guard conditions (4). The 13 uncovered branch outcomes and target-specific
 coverage still require analysis and independent review.
 
 To reproduce on macOS with Apple Clang and the matching LLVM tools, run from

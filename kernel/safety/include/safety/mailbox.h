@@ -89,6 +89,8 @@ typedef struct
     const safety_mailbox_ops_t *ops;
     uint32_t consecutive_failures;
     uint32_t expected_sequence;
+    uint32_t max_age_ms;
+    uint32_t failure_limit;
 } safety_mailbox_rx_t;
 
 /**
