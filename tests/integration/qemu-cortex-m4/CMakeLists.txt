@@ -71,3 +71,6 @@ target_sources(osr_qemu_mpu_switch PRIVATE mpu_switch.c)
 
 add_an386_test(osr_qemu_late_watchdog qemu_watchdog_late_pass)
 target_compile_definitions(osr_qemu_late_watchdog PRIVATE OSR_TEST_LATE_WATCHDOG=1)
+
+add_an386_test(osr_qemu_clock_drift qemu_clock_drift_reset)
+target_compile_definitions(osr_qemu_clock_drift PRIVATE OSR_TEST_CLOCK_DRIFT=1)

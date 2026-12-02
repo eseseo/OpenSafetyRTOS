@@ -15,6 +15,13 @@ extern const uint8_t osr_vectors[];
 extern const uint8_t osr_vectors_end[];
 #define SCB_VTOR (*(volatile const uint32_t *)0xE000ED08UL)
 static uint32_t vector_crc;
+#ifdef OSR_TEST_CLOCK_DRIFT
+#include "safety/clock_monitor.h"
+static safety_clock_monitor_t clock_monitor;
+static uint32_t clock_samples;
+static volatile uint32_t clock_witness __attribute__((section(".noinit")));
+#define CLOCK_WITNESS 0xC107D31FU
+#endif
 #ifdef OSR_TEST_RESET_HISTORY
 #include "safety/reset_history.h"
 /* QEMU starts SRAM at zero. Only the watchdog NMI advances this test oracle. */
@@ -279,6 +286,15 @@ static void system_reset(void *ctx)
     late_witness = LATE_WITNESS;
     __asm__ volatile("dsb" ::: "memory");
 #endif
+#ifdef OSR_TEST_CLOCK_DRIFT
+    if (clock_samples != 5U || clock_monitor.consecutive_faults != 3U ||
+        notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET || mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    clock_witness = CLOCK_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
     for (;;)
@@ -327,6 +343,39 @@ static void monitor_cycle(uint32_t now_ms)
     {
         osr_boot_test_fail();
     }
+#ifdef OSR_TEST_CLOCK_DRIFT
+    /* Timer1 counts down at 25 MHz. The fixture supplies reference readings
+     * at each 2 ms IRQ, then increases their increment to inject drift. */
+    const uint32_t primary = ~*(volatile const uint32_t *)0x40001004UL;
+    static uint32_t reference;
+    clock_samples++;
+    if (clock_samples == 1U)
+    {
+        if (safety_clock_monitor_init(&clock_monitor, 25000000U, 1000000U,
+                                      primary, reference) != SAFETY_OK)
+        {
+            osr_boot_test_fail();
+        }
+    }
+    else
+    {
+        reference += clock_samples == 2U ? 2000U : 2400U;
+        const safety_status_t result = safety_clock_monitor_check(&clock_monitor, &monitor.state,
+                                                                   primary, reference);
+        if (clock_samples == 2U)
+        {
+            if (result != SAFETY_OK || !mps2_output_enabled())
+            {
+                osr_boot_test_fail();
+            }
+        }
+        else if (result != SAFETY_ERR_CLOCK_DEVIATION || !stop_requested ||
+                 notified_level != SAFETY_SS_LEVEL2_CONTROLLED_STOP || mps2_output_enabled())
+        {
+            osr_boot_test_fail();
+        }
+    }
+#endif
     if (!stop_requested)
     {
         shared.frame.sender_clock_ms = now_ms;
@@ -427,7 +476,7 @@ static void verify_scheduler(void *argument)
     *(volatile uint32_t *)0xE000ED08UL = 0U;
     __asm__ volatile("dsb\n\tisb" ::: "memory");
 #endif
-#ifdef OSR_TEST_STALL_RESET
+#if defined(OSR_TEST_STALL_RESET) || defined(OSR_TEST_CLOCK_DRIFT)
     /* This task never releases BASEPRI or participates in the stop action. */
     for (;;)
     {
@@ -541,6 +590,13 @@ void osr_boot_test_main(void)
     {
         late_witness = 0U;
         finish("Late watchdog checkpoint inhibited output and caused Level 3 restart\n", 0U);
+    }
+#endif
+#ifdef OSR_TEST_CLOCK_DRIFT
+    if (clock_witness == CLOCK_WITNESS)
+    {
+        clock_witness = 0U;
+        finish("Clock drift inhibited output and triggered restart on third fault\n", 0U);
     }
 #endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };

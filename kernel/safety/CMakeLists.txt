@@ -13,6 +13,7 @@
 
 add_library(opensafety_safety_function STATIC
     src/crc32.c
+    src/clock_monitor.c
     src/mailbox.c
     src/dma_guard.c
     src/reset_history.c
