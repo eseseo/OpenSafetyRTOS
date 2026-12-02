@@ -34,7 +34,7 @@ endfunction()
 function(add_an386_test target test_name)
     add_an386_image(${target})
     add_test(NAME ${test_name}
-        COMMAND "${QEMU_SYSTEM_ARM}" -machine mps2-an386 -display none -serial none -monitor none
+        COMMAND "${QEMU_SYSTEM_ARM}" -machine mps2-an386 -icount shift=3,sleep=off -display none -serial none -monitor none
             -semihosting-config enable=on,target=native -kernel $<TARGET_FILE:${target}>
     )
     set_tests_properties(${test_name} PROPERTIES TIMEOUT 15)
@@ -64,3 +64,10 @@ target_compile_definitions(osr_qemu_reset_history PRIVATE OSR_TEST_RESET_HISTORY
 
 add_an386_test(osr_qemu_mailbox_protocol qemu_mailbox_protocol)
 target_compile_definitions(osr_qemu_mailbox_protocol PRIVATE OSR_TEST_MAILBOX_PROTOCOL=1)
+
+add_an386_test(osr_qemu_mpu_switch qemu_mpu_task_switch)
+target_compile_definitions(osr_qemu_mpu_switch PRIVATE OSR_TEST_MPU_SWITCH=1)
+target_sources(osr_qemu_mpu_switch PRIVATE mpu_switch.c)
+
+add_an386_test(osr_qemu_late_watchdog qemu_watchdog_late_pass)
+target_compile_definitions(osr_qemu_late_watchdog PRIVATE OSR_TEST_LATE_WATCHDOG=1)

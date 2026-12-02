@@ -106,5 +106,23 @@ int main(void)
     UT_CHECK(safety_wdg_cycle_end(&incomplete) == SAFETY_ERR_PARAM);
     UT_CHECK_EQ_U32(tb.kicks, 3U);
 
+    ops.hw_kick = tb_kick;
+    UT_CHECK(safety_wdg_cycle_end_at(NULL, 0U) == SAFETY_ERR_PARAM);
+    safety_wdg_t empty = { 0 };
+    UT_CHECK(safety_wdg_cycle_end_at(&empty, 0U) == SAFETY_ERR_PARAM);
+    UT_CHECK(safety_wdg_init(&wdg, &ops, CP_CLOCK) == SAFETY_OK);
+    UT_CHECK(safety_wdg_checkpoint(&wdg, CP_CLOCK) == SAFETY_OK);
+    UT_CHECK(safety_wdg_cycle_end_at(&wdg, SAFETY_WDG_KICK_PERIOD_MS) == SAFETY_OK);
+    UT_CHECK(safety_wdg_checkpoint(&wdg, CP_CLOCK) == SAFETY_OK);
+    UT_CHECK(safety_wdg_cycle_end_at(&wdg, 2U * SAFETY_WDG_KICK_PERIOD_MS + 1U) == SAFETY_ERR_STATE);
+    UT_CHECK(wdg.deadline_missed && tb.kicks == 4U);
+    UT_CHECK(safety_wdg_checkpoint(&wdg, CP_CLOCK) == SAFETY_OK);
+    UT_CHECK(safety_wdg_cycle_end(&wdg) == SAFETY_ERR_STATE);
+    UT_CHECK(tb.kicks == 4U);
+    UT_CHECK(safety_wdg_init(&wdg, &ops, CP_CLOCK) == SAFETY_OK);
+    wdg.last_kick_ms = UINT32_MAX - 1U;
+    UT_CHECK(safety_wdg_checkpoint(&wdg, CP_CLOCK) == SAFETY_OK);
+    UT_CHECK(safety_wdg_cycle_end_at(&wdg, 1U) == SAFETY_OK);
+
     return ut_summary("watchdog");
 }

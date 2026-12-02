@@ -15,6 +15,8 @@ safety_status_t safety_wdg_init(safety_wdg_t *wdg,
     if ((wdg != NULL) && (ops != NULL) && (ops->hw_kick != NULL) &&
         (required_mask != 0U))
     {
+        wdg->last_kick_ms = 0U;
+        wdg->deadline_missed = false;
         wdg->ops = ops;
         wdg->required_mask = required_mask;
         wdg->reached_mask = 0U;
@@ -48,7 +50,7 @@ safety_status_t safety_wdg_cycle_end(safety_wdg_t *wdg)
     if ((wdg != NULL) && (wdg->ops != NULL) && (wdg->ops->hw_kick != NULL) &&
         (wdg->required_mask != 0U))
     {
-        if (wdg->reached_mask == wdg->required_mask)
+        if ((wdg->reached_mask == wdg->required_mask) && !wdg->deadline_missed)
         {
             /* All monitored checks passed this cycle: kick (SSR-002-WDG). */
             wdg->ops->hw_kick(wdg->ops->ctx);
@@ -67,5 +69,23 @@ safety_status_t safety_wdg_cycle_end(safety_wdg_t *wdg)
         wdg->reached_mask = 0U;
     }
 
+    return status;
+}
+
+safety_status_t safety_wdg_cycle_end_at(safety_wdg_t *wdg, uint32_t elapsed_ms)
+{
+    if ((wdg == NULL) || (wdg->ops == NULL))
+    {
+        return SAFETY_ERR_PARAM;
+    }
+    if ((elapsed_ms - wdg->last_kick_ms) > SAFETY_WDG_KICK_PERIOD_MS)
+    {
+        wdg->deadline_missed = true;
+    }
+    safety_status_t status = safety_wdg_cycle_end(wdg);
+    if (status == SAFETY_OK)
+    {
+        wdg->last_kick_ms = elapsed_ms;
+    }
     return status;
 }

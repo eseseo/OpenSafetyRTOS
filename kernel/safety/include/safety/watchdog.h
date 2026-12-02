@@ -59,6 +59,8 @@ typedef struct
     const safety_wdg_ops_t *ops;
     uint32_t required_mask;  /**< Checkpoints that must be reached per cycle */
     uint32_t reached_mask;   /**< Checkpoints reached in the current cycle */
+    uint32_t last_kick_ms;    /**< Relative to the monitoring epoch (initially zero). */
+    bool deadline_missed;     /**< Latched until watchdog supervision is reinitialized. */
     uint32_t missed_cycles;  /**< Cycles completed without kicking */
 } safety_wdg_t;
 
@@ -91,6 +93,10 @@ safety_status_t safety_wdg_checkpoint(safety_wdg_t *wdg,
  *         SAFETY_ERR_PARAM on invalid arguments.
  */
 safety_status_t safety_wdg_cycle_end(safety_wdg_t *wdg);
+
+/** End a full checkpoint pass using elapsed ms since monitoring started.
+ * A late pass inhibits further kicks until reinitialization. */
+safety_status_t safety_wdg_cycle_end_at(safety_wdg_t *wdg, uint32_t elapsed_ms);
 
 #ifdef __cplusplus
 }

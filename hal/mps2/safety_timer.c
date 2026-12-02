@@ -46,6 +46,12 @@ bool mps2_safety_timer_start(uint32_t period_ms, void (*cycle)(uint32_t),
     return true;
 }
 
+uint32_t mps2_safety_timer_now_ms(void)
+{
+    const uint32_t delta = previous_count - TIMER1_VALUE;
+    return elapsed_ms + delta / CLOCKS_PER_MS + (remainder + delta % CLOCKS_PER_MS) / CLOCKS_PER_MS;
+}
+
 void Timer0_Handler(void)
 {
     uint32_t current = TIMER1_VALUE;

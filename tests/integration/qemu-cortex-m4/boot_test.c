@@ -26,6 +26,10 @@ static volatile safety_reset_history_t history __attribute__((section(".noinit")
 static volatile uint32_t device_witness __attribute__((section(".noinit")));
 #define DEVICE_WITNESS 0x427511ABU
 #endif
+#ifdef OSR_TEST_LATE_WATCHDOG
+static volatile uint32_t late_witness __attribute__((section(".noinit")));
+#define LATE_WITNESS 0xCD113762U
+#endif
 static safety_wdg_t watchdog;
 #define CHECK_VECTOR 1U
 #define CHECK_CHANNEL_RESPONSE 2U
@@ -266,6 +270,15 @@ static void system_reset(void *ctx)
     level3_reset = 1U;
     __asm__ volatile("dsb" ::: "memory");
 #endif
+#ifdef OSR_TEST_LATE_WATCHDOG
+    if (!watchdog.deadline_missed || notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET ||
+        mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    late_witness = LATE_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
     for (;;)
@@ -340,9 +353,17 @@ static void monitor_cycle(uint32_t now_ms)
     {
         system_reset(NULL);
     }
-    if (safety_wdg_checkpoint(&watchdog, CHECK_CHANNEL_RESPONSE) != SAFETY_OK ||
-        safety_wdg_cycle_end(&watchdog) != SAFETY_OK)
+#ifdef OSR_TEST_LATE_WATCHDOG
+    /* Delay completion while the independent elapsed counter keeps advancing. */
+    while (mps2_safety_timer_now_ms() - now_ms <= SAFETY_WDG_KICK_PERIOD_MS)
     {
+        __asm__ volatile("nop");
+    }
+#endif
+    if (safety_wdg_checkpoint(&watchdog, CHECK_CHANNEL_RESPONSE) != SAFETY_OK ||
+        safety_wdg_cycle_end_at(&watchdog, mps2_safety_timer_now_ms()) != SAFETY_OK)
+    {
+        (void)safety_ss_enter(&monitor.state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
         osr_boot_test_fail();
     }
 #ifdef OSR_TEST_STALL_RESET
@@ -358,6 +379,16 @@ static void monitor_cycle(uint32_t now_ms)
 #endif
 }
 
+#ifdef OSR_TEST_MPU_SWITCH
+void osr_switch_create(void);
+void osr_switch_run(void);
+void osr_switch_pass(void);
+void osr_switch_pass(void)
+{
+    finish("MPU private, mailbox, stack and static regions verified across A-B-A\n", 0U);
+}
+#endif
+
 static void verify_scheduler(void *argument)
 {
     (void)argument;
@@ -368,6 +399,9 @@ static void verify_scheduler(void *argument)
     {
         osr_boot_test_fail();
     }
+#ifdef OSR_TEST_MPU_SWITCH
+    osr_switch_run();
+#endif
     vTaskDelay(10U);
     if ((MPU_CTRL & 1U) == 0U || shared.frame.progress != 2U)
     {
@@ -502,6 +536,13 @@ void osr_boot_test_main(void)
         finish("VTOR mismatch entered Level 3 and restarted the Cortex-M4\n", 0U);
     }
 #endif
+#ifdef OSR_TEST_LATE_WATCHDOG
+    if (late_witness == LATE_WITNESS)
+    {
+        late_witness = 0U;
+        finish("Late watchdog checkpoint inhibited output and caused Level 3 restart\n", 0U);
+    }
+#endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };
 #ifdef OSR_TEST_STALL_RESET
     if (stall_witness == STALL_WITNESS)
@@ -567,13 +608,19 @@ void osr_boot_test_main(void)
     if (SCB_VTOR != (uintptr_t)osr_vectors ||
         safety_channel_open(&monitor, &sample_channel, &state_ops, sample_valid) != SAFETY_OK ||
         initialized_word != INITIALIZED_WORD || shared.frame.progress != 0U
+#ifndef OSR_TEST_MPU_SWITCH
         || xTaskCreateRestrictedStatic(&probe, &probe_handle) != pdPASS
+#endif
         || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,
                              NULL, 2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL)
     {
         osr_boot_test_fail();
     }
 
+#ifdef OSR_TEST_MPU_SWITCH
+    (void)probe;
+    osr_switch_create();
+#endif
     vTaskStartScheduler();
     osr_boot_test_fail();
 }
