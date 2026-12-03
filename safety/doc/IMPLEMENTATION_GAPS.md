@@ -1,6 +1,6 @@
 # Software implementation and release evidence gaps
 
-Engineering verification update, 2026-12-02. Scope covers
+Engineering verification update, 2026-12-03. Scope covers
 SSRS v1.2, the host test suite and the AN386 QEMU images. The intended product
 claim covers the SafetyFunction monitor over a QM FreeRTOS kernel. A claim
 covering safety-rated scheduling or IPC would require separate requirements,
@@ -13,7 +13,7 @@ implementation assurance and assessment for those services.
 | 010–013 timing and safe states | IRQ8 runs during a FreeRTOS critical section on AN386. Tests observe Level 2 clearing the FPGA output during a permanent scheduler stall, plus CPU restart after the safety ISR also stalls. | Physical safe-output behavior and readback, production fault recording, and measured worst-case reaction time. |
 | 014–019 communication | Header and payload CRC, strict next-sequence, commit marker, time and schema checks, one monitored channel, consecutive failures and recovery tests. | Enforce the sole communication path on target. Confirm per-channel identity, publication cadence, coordinated reset/slot clearing and single-core single-writer assumptions for each integration. |
 | 020–023 startup and reset | AN386 boot checks a post-link image CRC and runs March C- over working SRAM before stack use. Two negative tests observe boot rejection. A retained CRC-protected record tracks watchdog and brown-out counts. A QEMU test observes two Level 2 boots, a third watchdog reset leading to Level 3, and the latch surviving a software reset. | Production reset-cause acquisition, retention across brown-outs, power-on classification and target memory coverage. QEMU uses an NMI witness for cause attribution. The test stores the expected CRC alongside the image and reports POST failures through semihosting. |
-| 024–027 clock and power | SSR-024/025 host tests cover ±4.9%, ±5.0% and ±5.1%, stalled counters, wrap and fault streak recovery. A dedicated AN386 timer ISR compares Timer1 with an injected reference, inhibits the modeled output on the first deviation and observes a CPU restart on the third consecutive deviation. | Independent hardware reference, acquisition skew, sampling resolution, product tolerance and response-time validation, supply supervision, brown-out history and hardware fault tests. |
+| 024–027 clock and power | SSR-024/025 host tests cover ±4.9%, ±5.0% and ±5.1%, stalled counters, wrap and fault streak recovery. A dedicated AN386 timer ISR compares Timer1 with an injected reference, inhibits the modeled output on the first deviation and observes a CPU restart on the third consecutive deviation. A synthetic high-priority BOD interrupt inhibits the output and resets the CPU. The boot logger recovers a second reset during a slot write. | Independent hardware reference, product timing and voltage thresholds, actual NVM durability and hardware power-cut tests. |
 
 The AN386 timing configuration treats the 10 ms safety period as the budget.
 IRQ8 runs a complete checkpoint pass every 2 ms. Only the end of a complete
@@ -24,10 +24,23 @@ The 100 ms reset timeout and simulated output timing still need product FTTI
 allocation. Instruction-count virtual time in QEMU supplies repeatable fault
 ordering and does not measure target WCET.
 
+For SSR-026/027 the adapter must initialize the retained intent on confirmed
+cold provisioning, reserve a fresh erased slot, and supply a trusted event
+timestamp before arming the interrupt. Boot replays pending intent before QM
+startup and applies the existing abnormal-reset policy. The saved count uses
+its saturation limit of three. If a hardware BOR has destroyed the intent,
+the slot is full, or recovery reports an error, keep outputs inhibited.
+Product integration must provide slot allocation, exhaustion and wear policy,
+durable writes with readback, and enough hold-up time for cause capture.
+The AN386 fixture uses IRQ9 and retained SRAM for the storage adapter.
+The host test interrupts individual word writes and checks that retry leaves
+the prior committed slot intact. Neither fixture models EEPROM programming
+or physical power loss.
+
 ## Verification baseline
 
-Host CTest passed 11 executables. Eleven AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, late checkpoint completion, clock drift and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 794/803 lines,
-359/370 branches and 114/114 MC/DC conditions across the compiled kernel and
+Host CTest passed 12 executables. Twelve AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 866/875 lines,
+399/410 branches and 129/129 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The 23 additional condition pairs cover MPU validation (13), channel error
 handling (3), mailbox receiver setup (1), safe-state handling (2) and watchdog

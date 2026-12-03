@@ -15,6 +15,13 @@ extern const uint8_t osr_vectors[];
 extern const uint8_t osr_vectors_end[];
 #define SCB_VTOR (*(volatile const uint32_t *)0xE000ED08UL)
 static uint32_t vector_crc;
+#ifdef OSR_TEST_BROWNOUT
+#include "safety/brownout.h"
+static volatile safety_bod_pending_t bod_event __attribute__((section(".noinit")));
+static volatile safety_reset_history_t bod_history __attribute__((section(".noinit")));
+static volatile uint32_t bod_words[SAFETY_BOD_SLOT_WORDS] __attribute__((section(".noinit")));
+static volatile uint32_t bod_phase __attribute__((section(".noinit")));
+#endif
 #ifdef OSR_TEST_CLOCK_DRIFT
 #include "safety/clock_monitor.h"
 static safety_clock_monitor_t clock_monitor;
@@ -295,6 +302,15 @@ static void system_reset(void *ctx)
     clock_witness = CLOCK_WITNESS;
     __asm__ volatile("dsb" ::: "memory");
 #endif
+#ifdef OSR_TEST_BROWNOUT
+    if (bod_phase != 0U || bod_event.cause != SAFETY_RESET_BROWNOUT ||
+        notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET || mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    bod_phase = 1U;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
     for (;;)
@@ -327,6 +343,51 @@ static void notify_level(void *ctx, safety_ss_level_t level)
     }
     notified_level = level;
 }
+
+#ifdef OSR_TEST_BROWNOUT
+void osr_bod_interrupt(void);
+void osr_bod_interrupt(void)
+{
+    uint32_t ipsr;
+    __asm__ volatile("mrs %0, ipsr" : "=r"(ipsr));
+    if (ipsr != 25U || !mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    safety_bod_irq_handler(&bod_event, 0U, 1234U, &bod_history, &monitor.state);
+    osr_boot_test_fail();
+}
+
+static bool bod_read(void *ctx, uint32_t slot, uint32_t word, uint32_t *out)
+{
+    (void)ctx;
+    if (slot != 0U || word >= SAFETY_BOD_SLOT_WORDS)
+    {
+        return false;
+    }
+    *out = bod_words[word];
+    return true;
+}
+
+static bool bod_write(void *ctx, uint32_t slot, uint32_t word, uint32_t value)
+{
+    (void)ctx;
+    if (slot != 0U || word >= SAFETY_BOD_SLOT_WORDS)
+    {
+        return false;
+    }
+    bod_words[word] = value;
+    if (bod_phase == 1U && word == 1U)
+    {
+        bod_phase = 2U;
+        __asm__ volatile("dsb" ::: "memory");
+        *(volatile uint32_t *)0xE000ED0CUL = 0x05FA0004U;
+        __asm__ volatile("dsb" ::: "memory");
+        for (;;) { __asm__ volatile("wfi"); }
+    }
+    return true;
+}
+#endif
 
 static void monitor_cycle(uint32_t now_ms)
 {
@@ -466,6 +527,14 @@ static void verify_scheduler(void *argument)
     /* Model a QM critical section: SysTick/PendSV are masked but IRQ8
      * must still validate the mailbox and detect a stalled publisher. */
     taskENTER_CRITICAL();
+#ifdef OSR_TEST_BROWNOUT
+    /* Synthetic BOD input on IRQ9 while the QM interrupt mask is active. */
+    *(volatile uint8_t *)0xE000E409UL = 0U;
+    *(volatile uint32_t *)0xE000E100UL = 1U << 9;
+    *(volatile uint32_t *)0xE000E200UL = 1U << 9;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
+    osr_boot_test_fail();
+#endif
     if (!mps2_safety_timer_start(2U, monitor_cycle, osr_boot_test_fail))
     {
         osr_boot_test_fail();
@@ -597,6 +666,24 @@ void osr_boot_test_main(void)
     {
         clock_witness = 0U;
         finish("Clock drift inhibited output and triggered restart on third fault\n", 0U);
+    }
+#endif
+#ifdef OSR_TEST_BROWNOUT
+    if (bod_phase != 0U)
+    {
+        const safety_bod_store_t store = { .slots = 1U, .read = bod_read, .write = bod_write };
+        if (safety_bod_recover(&bod_event, &bod_history, &store) != SAFETY_OK ||
+            bod_phase != 2U || bod_words[0] != 1234U || bod_words[1] != SAFETY_RESET_BROWNOUT ||
+            bod_words[2] != 1U || bod_history.consecutive != 1U || bod_event.marker != 0U)
+        {
+            osr_boot_test_fail();
+        }
+        finish("BOD inhibited output; interrupted boot log recovered after second reset\n", 0U);
+    }
+    (void)safety_boot_check_reset_cause(&bod_history, SAFETY_RESET_POWER_ON);
+    for (uint32_t i = 0U; i < SAFETY_BOD_SLOT_WORDS; i++)
+    {
+        bod_words[i] = SAFETY_BOD_EMPTY;
     }
 #endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };

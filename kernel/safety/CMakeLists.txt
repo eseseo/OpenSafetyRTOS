@@ -17,6 +17,7 @@ add_library(opensafety_safety_function STATIC
     src/mailbox.c
     src/dma_guard.c
     src/reset_history.c
+    src/brownout.c
     src/ivt_monitor.c
     src/channel_monitor.c
     src/safe_state.c

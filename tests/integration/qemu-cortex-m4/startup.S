@@ -21,7 +21,12 @@
 .word osr_boot_test_fail
 .endr
 .word Timer0_Handler
-.rept 23
+#ifdef OSR_TEST_BROWNOUT
+.word osr_bod_interrupt
+#else
+.word osr_boot_test_fail
+#endif
+.rept 22
 .word osr_boot_test_fail
 .endr
 .endm

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "safety/reset_history.h"
+#include "reset_history_internal.h"
 #include "safety/crc32.h"
 
 static uint32_t record_crc(uint32_t cause, uint32_t count)
@@ -50,4 +50,11 @@ safety_ss_level_t safety_boot_check_reset_cause(volatile safety_reset_history_t 
         }
     }
     return level;
+}
+
+void safety_reset_history_restore_brownout(volatile safety_reset_history_t *history, uint32_t count)
+{
+    history->last_reset_cause = SAFETY_RESET_BROWNOUT;
+    history->consecutive = count;
+    history->crc = record_crc(SAFETY_RESET_BROWNOUT, count);
 }

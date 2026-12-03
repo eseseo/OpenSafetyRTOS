@@ -74,3 +74,6 @@ target_compile_definitions(osr_qemu_late_watchdog PRIVATE OSR_TEST_LATE_WATCHDOG
 
 add_an386_test(osr_qemu_clock_drift qemu_clock_drift_reset)
 target_compile_definitions(osr_qemu_clock_drift PRIVATE OSR_TEST_CLOCK_DRIFT=1)
+
+add_an386_test(osr_qemu_brownout qemu_brownout_log_recovery)
+target_compile_definitions(osr_qemu_brownout PRIVATE OSR_TEST_BROWNOUT=1)

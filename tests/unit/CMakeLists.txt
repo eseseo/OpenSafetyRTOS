@@ -34,6 +34,7 @@ add_library(osr_under_test STATIC
     ${OSR_ROOT}/kernel/safety/src/mailbox.c
     ${OSR_ROOT}/kernel/safety/src/dma_guard.c
     ${OSR_ROOT}/kernel/safety/src/reset_history.c
+    ${OSR_ROOT}/kernel/safety/src/brownout.c
     ${OSR_ROOT}/kernel/safety/src/ivt_monitor.c
     ${OSR_ROOT}/kernel/safety/src/channel_monitor.c
     ${OSR_ROOT}/kernel/safety/src/safe_state.c
@@ -67,3 +68,5 @@ osr_add_unit_test(test_dma_guard)
 osr_add_unit_test(test_reset_history)
 
 osr_add_unit_test(test_clock_monitor)
+
+osr_add_unit_test(test_brownout)
