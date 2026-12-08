@@ -136,5 +136,12 @@ int main(void)
     safety_ss_report_cycle_ok(NULL);
     UT_CHECK(safety_ss_get_level(&ss) == SAFETY_SS_LEVEL3_EMERGENCY_RESET);
 
+    ops.app_notify = NULL;
+    tb_clear(&tb);
+    UT_CHECK(safety_ss_init(&ss, &ops) == SAFETY_OK);
+    UT_CHECK(safety_ss_enter(&ss, SAFETY_SS_LEVEL1_DEGRADED) == SAFETY_OK);
+    UT_CHECK(ss.level == SAFETY_SS_LEVEL1_DEGRADED && ss.level1_fault_count == 1U);
+    UT_CHECK(tb.suspend_calls == 0U && tb.reset_calls == 0U);
+
     return ut_summary("safe_state");
 }

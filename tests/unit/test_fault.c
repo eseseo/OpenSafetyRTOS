@@ -29,6 +29,13 @@ int main(void)
     ops.system_reset = tb_reset;
     ops.ctx = &tb;
 
+    /* Early boot can record the fault before the state manager is bound. */
+    safety_fault_handle(1U, 2U, 3U, 4U, 5U, 6U);
+    rec = safety_fault_get_record();
+    UT_CHECK_EQ_U32(rec->magic, SAFETY_FAULT_RECORD_MAGIC);
+    UT_CHECK_EQ_U32(rec->stacked_pc, 5U);
+    UT_CHECK_EQ_U32(tb.reset_calls, 0U);
+
     UT_CHECK(safety_fault_init(NULL) == SAFETY_ERR_PARAM);
 
     UT_CHECK(safety_ss_init(&ss, &ops) == SAFETY_OK);

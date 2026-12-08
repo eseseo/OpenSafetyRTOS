@@ -1,6 +1,6 @@
 # Software implementation and release evidence gaps
 
-Engineering verification update, 2026-12-03. Scope covers
+Engineering verification update, 2026-12-09. Scope covers
 SSRS v1.2, the host test suite and the AN386 QEMU images. The intended product
 claim covers the SafetyFunction monitor over a QM FreeRTOS kernel. A claim
 covering safety-rated scheduling or IPC would require separate requirements,
@@ -39,13 +39,19 @@ or physical power loss.
 
 ## Verification baseline
 
-Host CTest passed 12 executables. Twelve AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 866/875 lines,
-399/410 branches and 129/129 MC/DC conditions across the compiled kernel and
+Host CTest passed 12 executables. Twelve AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
+408/410 branches and 129/129 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
-firmware are outside those host figures. The 23 additional condition pairs cover MPU validation (13), channel error
-handling (3), mailbox receiver setup (1), safe-state handling (2) and watchdog
-guard conditions (4). The 11 uncovered branch outcomes and target-specific
-coverage still require analysis and independent review.
+firmware are outside those host figures. The host tests now exercise early fault recording before state-manager binding,
+MPU shadow rejection and disabled slots, optional MPU barrier and notification
+hooks, and watchdog missed-cycle saturation.
+
+Two branch outcomes remain in the measured denominator pending independent review.
+
+| Function and outcome | Reachability under the current implementation |
+| --- | --- |
+| `region_validate`, low RBAR address bits set after natural alignment passed | An enabled region reaching this check has size at least 32 bytes and a naturally aligned base. Alignment therefore already guarantees bits 0–4 are zero. Smaller regions and misaligned bases return earlier. |
+| `safety_channel_send`, publisher returns an error after sender validation | With the documented immutable channel binding, the slot and local frame pointers are valid and the checked length is copied directly into the frame. These satisfy every parameter check in the current publisher. Reassess if the publisher gains another failure mode. |
 
 To reproduce on macOS with Apple Clang and the matching LLVM tools, run from
 the repository root in Bash or Zsh. The fresh directory isolates each run's

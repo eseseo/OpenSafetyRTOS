@@ -284,5 +284,28 @@ int main(void)
     UT_CHECK(safety_mpu_init(&missing, &shadow) == SAFETY_ERR_PARAM);
     UT_CHECK(safety_mpu_integrity_check(&missing, &shadow) == SAFETY_ERR_PARAM);
 
+    UT_CHECK(safety_mpu_region_make(0U, 32U, 0U, NULL) == SAFETY_ERR_PARAM);
+    safety_mpu_region_cfg_t region = { .base = 32U, .rasr = 1U };
+    UT_CHECK(safety_mpu_region_make(0U, 16U, 0U, &region) == SAFETY_ERR_PARAM);
+    UT_CHECK(region.base == 32U && region.rasr == 1U);
+
+    /* An invalid enabled slot must leave the previous shadow intact. */
+    regions[5].rasr = SAFETY_MPU_RASR_ENABLE;
+    UT_CHECK(safety_mpu_shadow_build(&shadow, regions, ctrl) == SAFETY_ERR_RANGE);
+    UT_CHECK(shadow.region[5].rasr != regions[5].rasr);
+    UT_CHECK(safety_mpu_shadow_verify(&shadow) == SAFETY_OK);
+    regions[5].rasr = 0U;
+    UT_CHECK(safety_mpu_shadow_build(&shadow, regions, ctrl) == SAFETY_OK);
+    safety_mpu_ops_t no_barrier = ops;
+    no_barrier.barrier = NULL;
+    const uint32_t barriers_before = sim.barrier_calls;
+    UT_CHECK(safety_mpu_init(&no_barrier, &shadow) == SAFETY_OK);
+    UT_CHECK(sim.rasr[5] == 0U && sim.barrier_calls == barriers_before);
+
+    safety_mpu_shadow_t damaged = shadow;
+    damaged.region[5].rasr ^= SAFETY_MPU_RASR_ENABLE;
+    UT_CHECK(safety_mpu_integrity_check(&ops, &damaged) == SAFETY_ERR_INTEGRITY);
+    UT_CHECK(sim.rasr[5] == 0U && sim.barrier_calls == barriers_before);
+
     return ut_summary("mpu");
 }

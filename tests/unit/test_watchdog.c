@@ -124,5 +124,12 @@ int main(void)
     UT_CHECK(safety_wdg_checkpoint(&wdg, CP_CLOCK) == SAFETY_OK);
     UT_CHECK(safety_wdg_cycle_end_at(&wdg, 1U) == SAFETY_OK);
 
+    wdg.missed_cycles = UINT32_MAX - 1U;
+    UT_CHECK(safety_wdg_cycle_end(&wdg) == SAFETY_ERR_STATE);
+    UT_CHECK_EQ_U32(wdg.missed_cycles, UINT32_MAX);
+    UT_CHECK(safety_wdg_cycle_end(&wdg) == SAFETY_ERR_STATE);
+    UT_CHECK_EQ_U32(wdg.missed_cycles, UINT32_MAX);
+    UT_CHECK_EQ_U32(tb.kicks, 5U);
+
     return ut_summary("watchdog");
 }
