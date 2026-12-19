@@ -2,12 +2,21 @@
 #ifndef MPS2_MPU_MONITOR_H
 #define MPS2_MPU_MONITOR_H
 
+#include "FreeRTOS.h"
+#include "task.h"
 #include "safety/safe_state.h"
+
+/* Register each static task before scheduler start, including idle. Supply
+ * the original creation parameters. NULL regions denote a privileged task. */
+bool mps2_mpu_register_task(StaticTask_t *tcb, StackType_t *stack,
+                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions);
 
 /* Capture the trusted AN386 FreeRTOS static map before releasing QM. */
 bool mps2_mpu_monitor_init(void);
 
-/* Run from the highest-priority safety ISR. Slots 0..3 belong to PendSV.
+/* Run from the highest-priority safety ISR. SAFETY_ERR_MPU_TRANSITION
+ * means PendSV interrupted the sample. Withhold the watchdog checkpoint
+ * and retry on the next tick. Two consecutive deferrals request reset.
  * A repaired mismatch returns SAFETY_ERR_INTEGRITY. A fatal mismatch
  * requests reset and returns SAFETY_ERR_STATE if reset returns. */
 safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms);

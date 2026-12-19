@@ -11,6 +11,8 @@
 #define BASE_MASK 0xFFFFFFE0UL
 #define FIRST_STATIC 4U
 #define STATIC_COUNT 4U
+#define PENDSV_ACTIVE (MPU_REG(0xE000ED24UL) & (1UL << 10U))
+#define TASK_LIMIT configPROTECTED_KERNEL_OBJECT_POOL_SIZE
 #define STOP_LIMIT 3U
 
 typedef struct
@@ -19,13 +21,30 @@ typedef struct
     uint32_t attr;
 } region_t;
 
+SAFETY_STATIC_ASSERT(portSTACK_REGION == 3U, an386_stack_slot);
+SAFETY_STATIC_ASSERT(portTOTAL_NUM_REGIONS_IN_TCB == 4U, an386_task_slots);
+
+/* Pinned single-core ARM_CM4_MPU port. Read the scheduler identity only.
+ * All map pointers used by IRQ8 come from the sealed registration table. */
+extern TaskHandle_t volatile pxCurrentTCB;
+
 typedef struct
+{
+    TaskHandle_t handle;
+    uintptr_t stack;
+    uintptr_t end;
+    const volatile xMPU_SETTINGS *settings;
+    xMPU_REGION_REGISTERS saved[FIRST_STATIC];
+} task_map_t;
+
+static struct
 {
     uint32_t ctrl;
     region_t regions[STATIC_COUNT];
-} static_map_t;
-
-static static_map_t expected;
+    task_map_t tasks[TASK_LIMIT];
+    uint32_t count;
+} expected;
+static bool deferred;
 static uint32_t expected_crc;
 static bool initialized;
 static volatile struct
@@ -33,7 +52,81 @@ static volatile struct
     uint32_t count;
     uint32_t timestamp_ms;
     region_t observed;
-} faults[STATIC_COUNT];
+    TaskHandle_t task;
+} faults[FIRST_STATIC + STATIC_COUNT];
+
+bool mps2_mpu_register_task(StaticTask_t *tcb, StackType_t *stack,
+                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions)
+{
+    if (initialized || tcb == NULL || stack == NULL || depth == 0U ||
+        expected.count >= TASK_LIMIT || depth > (UINTPTR_MAX - (uintptr_t)stack) / sizeof(*stack))
+    {
+        return false;
+    }
+    const uintptr_t start = (uintptr_t)stack;
+    const uintptr_t end = start + depth * sizeof(*stack);
+    for (uint32_t i = 0U; i < expected.count; i++)
+    {
+        const task_map_t *other = &expected.tasks[i];
+        if (other->handle == (TaskHandle_t)tcb || (start < other->end && end > other->stack))
+        {
+            return false;
+        }
+    }
+    /* Derive the policy from the creation descriptor, never from live RBAR. */
+    static xMPU_SETTINGS scratch;
+    vPortStoreTaskMPUSettings(&scratch, regions, stack, depth);
+    task_map_t *map = &expected.tasks[expected.count++];
+    map->handle = (TaskHandle_t)tcb;
+    map->stack = start;
+    map->end = end;
+    for (uint32_t i = 0U; i < FIRST_STATIC; i++)
+    {
+        map->saved[i] = scratch.xRegion[i];
+    }
+    return true;
+}
+
+static bool saved_map_valid(const task_map_t *map)
+{
+    for (uint32_t i = 0U; i < FIRST_STATIC; i++)
+    {
+        const volatile xMPU_REGION_REGISTERS *slot = &map->settings->xRegion[i];
+        if (slot->ulRegionBaseAddress != map->saved[i].ulRegionBaseAddress ||
+            slot->ulRegionAttribute != map->saved[i].ulRegionAttribute)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static const task_map_t *active_map(void)
+{
+    uintptr_t psp;
+    __asm__ volatile("mrs %0, psp" : "=r"(psp));
+    const TaskHandle_t active = pxCurrentTCB;
+    const task_map_t *match = NULL;
+    for (uint32_t i = 0U; i < expected.count; i++)
+    {
+        const task_map_t *map = &expected.tasks[i];
+        /* Check dormant tasks too, before their saved permissions are reused. */
+        if (!saved_map_valid(map))
+        {
+            return NULL;
+        }
+        if (map->handle == active)
+        {
+            const uintptr_t syscall = (uintptr_t)map->settings->xSystemCallStackInfo.ulSystemCallStackBuffer;
+            const uintptr_t limit = syscall + configSYSTEM_CALL_STACK_SIZE * sizeof(uint32_t);
+            if ((psp >= map->stack && psp < map->end) || (psp >= syscall && psp < limit))
+            {
+                match = map;
+            }
+        }
+    }
+    return match;
+}
 
 static uint32_t map_crc(void)
 {
@@ -54,6 +147,19 @@ bool mps2_mpu_monitor_init(void)
     {
         return false;
     }
+    if (expected.count == 0U)
+    {
+        return false;
+    }
+    for (uint32_t i = 0U; i < expected.count; i++)
+    {
+        task_map_t *map = &expected.tasks[i];
+        map->settings = xTaskGetMPUSettings(map->handle);
+        if (!saved_map_valid(map))
+        {
+            return false;
+        }
+    }
     const uint32_t saved = SELECT_REG;
     expected.ctrl = CTRL_REG;
     for (uint32_t i = 0U; i < STATIC_COUNT; i++)
@@ -69,28 +175,58 @@ bool mps2_mpu_monitor_init(void)
 
 uint32_t mps2_mpu_fault_count(uint32_t region)
 {
-    return region >= FIRST_STATIC && region < FIRST_STATIC + STATIC_COUNT ?
-        faults[region - FIRST_STATIC].count : 0U;
+    return region < FIRST_STATIC + STATIC_COUNT ? faults[region].count : 0U;
 }
 
 safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
 {
-    if (!initialized || expected_crc != map_crc() || CTRL_REG != expected.ctrl)
+    if (!initialized || expected_crc != map_crc())
+    {
+        (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
+        return SAFETY_ERR_STATE;
+    }
+    /* PendSV updates pxCurrentTCB, MPU_CTRL and PSP in distinct instructions.
+     * Never repair a transient map with the previous task's permissions. */
+    if (PENDSV_ACTIVE != 0U)
+    {
+        if (deferred)
+        {
+            (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
+            return SAFETY_ERR_STATE;
+        }
+        deferred = true;
+        return SAFETY_ERR_MPU_TRANSITION;
+    }
+    deferred = false;
+    const task_map_t *task = active_map();
+    if (CTRL_REG != expected.ctrl || task == NULL)
     {
         (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
         return SAFETY_ERR_STATE;
     }
     const uint32_t saved = SELECT_REG;
     safety_ss_level_t requested = SAFETY_SS_LEVEL0_NORMAL;
-    for (uint32_t i = 0U; i < STATIC_COUNT; i++)
+    for (uint32_t i = 0U; i < FIRST_STATIC + STATIC_COUNT; i++)
     {
-        SELECT_REG = FIRST_STATIC + i;
+        SELECT_REG = i;
         const region_t actual = read_selected();
-        const region_t target = expected.regions[i];
+        region_t target;
+        if (i < FIRST_STATIC)
+        {
+            /* FreeRTOS stores stack first, then configurable slots 0..2. */
+            const xMPU_REGION_REGISTERS *slot = &task->saved[i == portSTACK_REGION ? 0U : i + 1U];
+            target.base = slot->ulRegionBaseAddress & BASE_MASK;
+            target.attr = slot->ulRegionAttribute;
+        }
+        else
+        {
+            target = expected.regions[i - FIRST_STATIC];
+        }
         if (actual.base == target.base && actual.attr == target.attr)
         {
             continue;
         }
+        faults[i].task = task->handle;
         faults[i].timestamp_ms = now_ms;
         faults[i].observed = actual;
         if (faults[i].count < STOP_LIMIT)

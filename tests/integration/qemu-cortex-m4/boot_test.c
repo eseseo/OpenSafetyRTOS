@@ -16,6 +16,10 @@ extern const uint8_t osr_vectors[];
 extern const uint8_t osr_vectors_end[];
 #define SCB_VTOR (*(volatile const uint32_t *)0xE000ED08UL)
 static uint32_t vector_crc;
+#ifdef OSR_TEST_SAVED_MPU
+static volatile uint32_t saved_map_witness __attribute__((section(".noinit")));
+#define SAVED_MAP_WITNESS 0xDA7104ABU
+#endif
 #ifdef OSR_TEST_MPU_CTRL
 static volatile uint32_t ctrl_witness __attribute__((section(".noinit")));
 #define CTRL_WITNESS 0x4354524CU
@@ -154,6 +158,10 @@ void vApplicationGetIdleTaskMemory(StaticTask_t **tcb, StackType_t **stack,
     static StaticTask_t idle_tcb;
     static StackType_t idle_stack[configMINIMAL_STACK_SIZE];
 
+    if (!mps2_mpu_register_task(&idle_tcb, idle_stack, configMINIMAL_STACK_SIZE, NULL))
+    {
+        osr_boot_test_fail();
+    }
     *tcb = &idle_tcb;
     *stack = idle_stack;
     *depth = configMINIMAL_STACK_SIZE;
@@ -325,6 +333,15 @@ static void system_reset(void *ctx)
     ctrl_witness = CTRL_WITNESS;
     __asm__ volatile("dsb" ::: "memory");
 #endif
+#ifdef OSR_TEST_SAVED_MPU
+    if (notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET || mps2_output_enabled() ||
+        !peripheral_policy(false))
+    {
+        osr_boot_test_fail();
+    }
+    saved_map_witness = SAVED_MAP_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
     for (;;)
@@ -408,6 +425,10 @@ static void monitor_cycle(uint32_t now_ms)
     uint8_t sample = 0U;
     safety_status_t status;
     const safety_status_t mpu_status = mps2_mpu_monitor_check(&monitor.state, now_ms);
+    if (mpu_status == SAFETY_ERR_MPU_TRANSITION)
+    {
+        return;
+    }
     if (mpu_status == SAFETY_ERR_STATE || !peripheral_policy(false) ||
         safety_ivt_check(SCB_VTOR, osr_vectors, vector_bytes(), vector_crc) != SAFETY_OK)
     {
@@ -513,10 +534,17 @@ static void monitor_cycle(uint32_t now_ms)
 
 #ifdef OSR_TEST_MPU_SWITCH
 void osr_switch_create(void);
-void osr_switch_run(void);
+void osr_switch_run(safety_ss_t *state);
 void osr_switch_pass(void);
 void osr_switch_pass(void)
 {
+#ifdef OSR_TEST_DYNAMIC_MPU
+    if (!stop_requested || mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    finish("Both task maps restored across slots 0-3; third slot 0 fault stopped output\n", 0U);
+#endif
     finish("MPU private, mailbox, stack and static regions verified across A-B-A\n", 0U);
 }
 #endif
@@ -574,7 +602,14 @@ static void verify_scheduler(void *argument)
         osr_boot_test_fail();
     }
 #ifdef OSR_TEST_MPU_SWITCH
-    osr_switch_run();
+#ifdef OSR_TEST_DYNAMIC_MPU
+    mps2_output_set_enabled(true);
+    if (!mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+#endif
+    osr_switch_run(&monitor.state);
 #endif
     vTaskDelay(10U);
     if ((MPU_CTRL & 1U) == 0U || shared.frame.progress != 2U)
@@ -611,6 +646,11 @@ static void verify_scheduler(void *argument)
     *(volatile uint32_t *)0xE000ED94UL = MPU_CTRL | 2U;
     __asm__ volatile("dsb\n\tisb" ::: "memory");
 #endif
+#ifdef OSR_TEST_SAVED_MPU
+    /* The inactive publisher would reload a corrupted stack on its next dispatch. */
+    xMPU_SETTINGS *settings = xTaskGetMPUSettings(probe_handle);
+    settings->xRegion[0].ulRegionAttribute ^= portMPU_REGION_EXECUTE_NEVER;
+#endif
     if (!mps2_safety_timer_start(2U, monitor_cycle, osr_boot_test_fail))
     {
         osr_boot_test_fail();
@@ -643,7 +683,7 @@ static void verify_scheduler(void *argument)
     {
         osr_boot_test_fail();
     }
-#if defined(OSR_TEST_MPU_CTRL) || defined(OSR_TEST_IVT_RESET) || defined(OSR_TEST_DEVICE_FAULT) || defined(OSR_TEST_STALL_RESET)
+#if defined(OSR_TEST_SAVED_MPU) || defined(OSR_TEST_MPU_CTRL) || defined(OSR_TEST_IVT_RESET) || defined(OSR_TEST_DEVICE_FAULT) || defined(OSR_TEST_STALL_RESET)
     osr_boot_test_fail();
 #endif
     finish("Cortex-M4 timer, mailbox and controlled stop passed\n", 0U);
@@ -769,6 +809,13 @@ void osr_boot_test_main(void)
         finish("MPU control mismatch inhibited output and restarted the CPU\n", 0U);
     }
 #endif
+#ifdef OSR_TEST_SAVED_MPU
+    if (saved_map_witness == SAVED_MAP_WITNESS)
+    {
+        saved_map_witness = 0U;
+        finish("Saved MPU context corruption caused Level 3 restart\n", 0U);
+    }
+#endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };
 #ifdef OSR_TEST_STALL_RESET
     if (stall_witness == STALL_WITNESS)
@@ -836,9 +883,11 @@ void osr_boot_test_main(void)
         initialized_word != INITIALIZED_WORD || shared.frame.progress != 0U
 #ifndef OSR_TEST_MPU_SWITCH
         || xTaskCreateRestrictedStatic(&probe, &probe_handle) != pdPASS
+        || !mps2_mpu_register_task(&probe_tcb, probe_stack, probe.usStackDepth, probe.xRegions)
 #endif
         || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,
-                             NULL, 2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL)
+                             NULL, 2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL
+        || !mps2_mpu_register_task(&verifier_tcb, verifier_stack, configMINIMAL_STACK_SIZE, NULL))
     {
         osr_boot_test_fail();
     }

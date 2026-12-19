@@ -84,3 +84,11 @@ target_compile_definitions(osr_qemu_mpu_repair PRIVATE OSR_TEST_MPU_REPAIR=1)
 
 add_an386_test(osr_qemu_mpu_ctrl qemu_mpu_control_reset)
 target_compile_definitions(osr_qemu_mpu_ctrl PRIVATE OSR_TEST_MPU_CTRL=1)
+
+add_an386_test(osr_qemu_dynamic_mpu qemu_dynamic_mpu_repair)
+target_compile_definitions(osr_qemu_dynamic_mpu PRIVATE OSR_TEST_MPU_SWITCH=1 OSR_TEST_DYNAMIC_MPU=1)
+target_sources(osr_qemu_dynamic_mpu PRIVATE mpu_switch.c)
+target_link_options(osr_qemu_dynamic_mpu PRIVATE "LINKER:--wrap=vTaskSwitchContext")
+
+add_an386_test(osr_qemu_saved_mpu qemu_saved_mpu_reset)
+target_compile_definitions(osr_qemu_saved_mpu PRIVATE OSR_TEST_SAVED_MPU=1)

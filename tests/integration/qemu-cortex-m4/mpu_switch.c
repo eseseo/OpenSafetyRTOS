@@ -2,6 +2,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "safety_timer.h"
+#include "mpu_monitor.h"
 #include "safety/dma_guard.h"
 
 #define RW_XN (portMPU_REGION_READ_WRITE | portMPU_REGION_EXECUTE_NEVER)
@@ -16,11 +17,32 @@ static volatile uint32_t mailbox[8] __attribute__((aligned(32)));
 static StackType_t stacks[2][128] __attribute__((aligned(512)));
 static StaticTask_t tcbs[2];
 static uint32_t phase;
+#ifdef OSR_TEST_DYNAMIC_MPU
+static uint32_t injected;
+static volatile bool inject_nested_irq;
+static bool saw_transition;
+
+/* Test-only link wrapper. PendSV has selected the next TCB while the old
+ * task's PSP and MPU regions are still live. Force IRQ8 in this window. */
+void __real_vTaskSwitchContext(void);
+void __wrap_vTaskSwitchContext(void);
+void __wrap_vTaskSwitchContext(void)
+{
+    __real_vTaskSwitchContext();
+    if (inject_nested_irq)
+    {
+        inject_nested_irq = false;
+        *(volatile uint32_t *)0xE000E200UL = 1U << 8;
+        __asm__ volatile("dsb\n\tisb" ::: "memory");
+    }
+}
+#endif
+static safety_ss_t *switch_state;
 static uint32_t static_base[4], static_attr[4];
 
 void osr_switch_pass(void) __attribute__((noreturn));
 void osr_switch_create(void);
-void osr_switch_run(void);
+void osr_switch_run(safety_ss_t *state);
 
 static void writer(void *arg)
 {
@@ -80,14 +102,57 @@ static void inspect_switch(uint32_t now_ms)
 {
     const uint32_t id = phase % 2U;
     uint32_t psp;
-    (void)now_ms;
     __asm__ volatile("mrs %0, psp" : "=r"(psp));
-    /* Ignore nested exceptions and samples from other task stacks. */
-    if ((ICSR & (1U << 11)) == 0U || psp < (uintptr_t)stacks[id] ||
-        psp >= (uintptr_t)(stacks[id] + 128) || mailbox[id] != 0xAC00U + id)
+    const bool sample = (ICSR & (1U << 11)) != 0U && psp >= (uintptr_t)stacks[id] &&
+        psp < (uintptr_t)(stacks[id] + 128) && mailbox[id] == 0xAC00U + id;
+    safety_status_t expected_status = SAFETY_OK;
+#ifdef OSR_TEST_DYNAMIC_MPU
+    /* Corrupt one live slot at IRQ entry, before the regular comparison.
+     * Alternate A/B, then repeat slot 0 until its third failure. */
+    const uint32_t slot = phase < 8U ? phase / 2U : 0U;
+    if (sample)
+    {
+        const uint32_t saved = RNR;
+        RNR = slot;
+        volatile uint32_t *attr = (volatile uint32_t *)0xE000EDA0UL;
+        if (slot == 0U)
+        {
+            *(volatile uint32_t *)0xE000ED9CUL = (uintptr_t)private_data[1U - id];
+        }
+        else
+        {
+            *attr = slot == 2U ? RW_XN | 9U : RASR ^ portMPU_REGION_EXECUTE_NEVER;
+        }
+        __asm__ volatile("dsb\n\tisb" ::: "memory");
+        RNR = saved;
+        expected_status = SAFETY_ERR_INTEGRITY;
+        injected++;
+    }
+#endif
+    const safety_status_t status = mps2_mpu_monitor_check(switch_state, now_ms);
+    if (status == SAFETY_ERR_MPU_TRANSITION && !sample)
+    {
+#ifdef OSR_TEST_DYNAMIC_MPU
+        saw_transition = true;
+#endif
+        return;
+    }
+    if (status != expected_status)
+    {
+        osr_boot_test_fail();
+    }
+    if (!sample)
     {
         return;
     }
+#ifdef OSR_TEST_DYNAMIC_MPU
+    const safety_ss_level_t level = phase == 8U ? SAFETY_SS_LEVEL2_CONTROLLED_STOP :
+                                                 SAFETY_SS_LEVEL1_DEGRADED;
+    if (switch_state->level != level || mps2_mpu_fault_count(slot) != (phase == 8U ? 3U : id + 1U))
+    {
+        osr_boot_test_fail();
+    }
+#endif
     if ((*(volatile const uint32_t *)0xE000ED94UL & 1U) == 0U)
     {
         osr_boot_test_fail();
@@ -110,7 +175,11 @@ static void inspect_switch(uint32_t now_ms)
     RNR = selected;
     check_dma_request(id);
     phase++;
+#ifdef OSR_TEST_DYNAMIC_MPU
+    if (phase == 9U && injected == 9U && saw_transition)
+#else
     if (phase == 3U)
+#endif
     {
         osr_switch_pass();
     }
@@ -128,15 +197,17 @@ void osr_switch_create(void)
             .pxTaskBuffer = &tcbs[id]
         };
         TaskHandle_t task;
-        if (xTaskCreateRestrictedStatic(&params, &task) != pdPASS)
+        if (xTaskCreateRestrictedStatic(&params, &task) != pdPASS ||
+            !mps2_mpu_register_task(&tcbs[id], stacks[id], params.usStackDepth, params.xRegions))
         {
             osr_boot_test_fail();
         }
     }
 }
 
-void osr_switch_run(void)
+void osr_switch_run(safety_ss_t *state)
 {
+    switch_state = state;
     const uint32_t selected = RNR;
     for (uint32_t i = 0U; i < 4U; i++)
     {
@@ -161,6 +232,9 @@ void osr_switch_run(void)
     {
         osr_boot_test_fail();
     }
+#ifdef OSR_TEST_DYNAMIC_MPU
+    inject_nested_irq = true;
+#endif
     vTaskSuspend(NULL);
     osr_boot_test_fail();
 }

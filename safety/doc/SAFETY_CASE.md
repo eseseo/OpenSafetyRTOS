@@ -135,7 +135,7 @@ Phase가 진행됨에 따라 아래 항목이 채워진다.
 | OP-003a | SAFE_STATE_DEFINITION.md 작성 | Agent-Safety | Phase 1 | 🟡 v1.0 완료 (2026-04-18); v1.1 개정 (2026-07-02, D2/AoU 정식 ID) — 재확인 검토 필요 |
 | OP-004 | FMEA 완성 | Agent-Safety | Phase 2~3 | 🟡 진행중 |
 | OP-005 | FFI 분석 보고서 (OSR-FFIA-001) 작성 | Agent-Safety | Phase 3 | 🔴 미시작 |
-| OP-006 | MPU 구현 코드 작성 및 리뷰 | Agent-Safety | Phase 3 | 🟡 AN386 전환 시 MPU 영역 검증 완료. 제품 구성 및 독립 코드 검토 잔여. [검증 근거](IMPLEMENTATION_GAPS.md) |
+| OP-006 | MPU 구현 코드 작성 및 리뷰 | Agent-Safety | Phase 3 | 🟡 AN386에서 동적·고정 MPU 영역 주기 검사와 저장 설정 손상 시 리셋 확인. 제품 구성 및 독립 코드 검토 잔여. [검증 근거](IMPLEMENTATION_GAPS.md) |
 | OP-007 | MC/DC 커버리지 100% 달성 및 결과 문서화 | Agent-VnV | Phase 4 | 🟡 호스트 계측 MC/DC 129/129. 타깃 범위와 독립 검토 잔여. [검증 근거](IMPLEMENTATION_GAPS.md) |
 | OP-008 | FFI 테스트 결과 문서화 | Agent-VnV | Phase 4 | 🟡 QEMU 공간·시간·통신 시험 기록. 제품 보드와 종속 고장 분석 잔여. [검증 근거](IMPLEMENTATION_GAPS.md) |
 | OP-009 | TOOL_QUALIFICATION_PLAN.md 작성 | Agent-Build | Phase 0~1 | 🟢 완료 (2026-04-18) |

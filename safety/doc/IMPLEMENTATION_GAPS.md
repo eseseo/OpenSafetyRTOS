@@ -9,7 +9,7 @@ implementation assurance and assessment for those services.
 | SSRS group | Evidence available | Evidence or implementation still needed for release |
 | --- | --- | --- |
 | 001–003 watchdog | Host checkpoint tests and AN386 two-stage watchdog reset after a stalled safety ISR. A delayed complete pass latches the kick inhibit, clears the output and triggers a Level 3 reset | Select and integrate the independent watchdog. Demonstrate timeout and restart on the target. Review the AN386 pass schedule against SSR-002 and establish the WCRT and FTTI bounds. |
-| 004–009 partitioning | Simulated MPU write/readback and shadow comparison. AN386 peripheral access is privileged. An unprivileged timer read raises MemManage and resets the CPU. QEMU checks VTOR and the table CRC each monitor cycle and demonstrates a Level 3 reset after relocation. A privileged IRQ samples A/B/A stacks and all eight MPU regions. A synchronous copy backend records allowed and rejected DMA requests in the fixture. | Production linker map, production timer and DMA configuration ownership, device-level DMA validation, and reconciliation of FreeRTOS context-switch regions with the static MPU shadow. Verify the effective permissions on the selected MCU. |
+| 004–009 partitioning | Simulated MPU write/readback and shadow comparison. AN386 peripheral access is privileged. An unprivileged timer read raises MemManage and resets the CPU. QEMU checks VTOR and the table CRC each monitor cycle and demonstrates a Level 3 reset after relocation. A privileged IRQ samples A/B/A stacks and all eight MPU regions. A synchronous copy backend records allowed and rejected DMA requests in the fixture. | Production linker map, production timer and DMA configuration ownership, device-level DMA validation, and validation of the registered task maps against the product linker layout. Verify the effective permissions on the selected MCU. |
 | 010–013 timing and safe states | IRQ8 runs during a FreeRTOS critical section on AN386. Tests observe Level 2 clearing the FPGA output during a permanent scheduler stall, plus CPU restart after the safety ISR also stalls. | Physical safe-output behavior and readback, production fault recording, and measured worst-case reaction time. |
 | 014–019 communication | Header and payload CRC, strict next-sequence, commit marker, time and schema checks, one monitored channel, consecutive failures and recovery tests. | Enforce the sole communication path on target. Confirm per-channel identity, publication cadence, coordinated reset/slot clearing and single-core single-writer assumptions for each integration. |
 | 020–023 startup and reset | AN386 boot checks a post-link image CRC and runs March C- over working SRAM before stack use. Two negative tests observe boot rejection. A retained CRC-protected record tracks watchdog and brown-out counts. A QEMU test observes two Level 2 boots, a third watchdog reset leading to Level 3, and the latch surviving a software reset. | Production reset-cause acquisition, retention across brown-outs, power-on classification and target memory coverage. QEMU uses an NMI witness for cause attribution. The test stores the expected CRC alongside the image and reports POST failures through semihosting. |
@@ -42,12 +42,29 @@ or physical power loss.
 The privileged verifier installs peripheral protection before QM startup.
 The [AN386 monitor](../../hal/mps2/mpu_monitor.c) captures the control register
 and fixed regions 4–7 at that point and verifies the snapshot CRC on each
-monitor pass. PendSV owns slots 0–3. The separate A/B/A test samples those
-slots using the active process stack. Production integration still needs an
-independently validated initial map and continuous task-specific checks.
+monitor pass. Before scheduler startup, register the original stack and
+memory descriptors for each static task, including idle. The pinned
+ARM_CM4_MPU port computes each expected map from those descriptors. The
+initialization check compares the saved TCB registers with the generated
+maps and seals the table together with the fixed map. Each stable IRQ8
+sample checks every registered TCB, matches the active TCB to its task or
+system-call stack using PSP, then compares all eight live regions.
+A saved-map mismatch or unrecognized task/stack requests Level 3.
+
+During PendSV the selected TCB, PSP and MPU may describe different tasks.
+One overlapping IRQ8 defers the pass and withholds the watchdog refresh.
+Two consecutive overlaps request Level 3. The 2 ms fixture can therefore
+wait two timer intervals for a stable sample, plus delivery jitter. Validate
+that delay, the 5 ms watchdog bound and the per-task scan cost on the product.
+This sampling cannot detect every change reversed between interrupts.
+Registration closes at initialization. The integration assumes static task
+lifetimes and immutable region descriptors. Product review must validate
+the generated maps independently of the port that programs them.
 
 | CTest | Injection and observed response |
 | --- | --- |
+| `qemu_dynamic_mpu_repair` | A linker wrapper forces IRQ8 between TCB selection and MPU reload. After deferral, two alternating writers exercise all four slots. Nine injections cover a peer base, mailbox permissions, an enabled unused slot and stack permissions. The test checks readback, per-slot counts, Level 1 and Level 2 with output inhibition on the third slot 0 fault. |
+| `qemu_saved_mpu_reset` | The privileged verifier changes the inactive publisher's saved stack permissions. The timer detects the mismatch while the verifier is still running. A retained witness confirms Level 3 output inhibition and restart. |
 | `qemu_mpu_repair_escalation` | The privileged task changes region 4 access permissions before each of three IRQ8 samples. The test checks readback, per-region occurrence count, Level 1 twice and Level 2 with output inhibited on the third sample. |
 | `qemu_mpu_control_reset` | The privileged task changes HFNMIENA while leaving the MPU enabled. The normal monitor requests Level 3. A retained witness confirms output inhibition and reboot. |
 
@@ -60,7 +77,7 @@ release.
 
 ## Verification baseline
 
-Host CTest passed 12 executables. Fourteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
+Host CTest passed 12 executables. Sixteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
 408/410 branches and 129/129 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The host tests now exercise early fault recording before state-manager binding,
