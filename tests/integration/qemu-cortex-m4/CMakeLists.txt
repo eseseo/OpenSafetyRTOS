@@ -20,7 +20,8 @@ FetchContent_MakeAvailable(freertos_kernel)
 set(linker_script ${CMAKE_CURRENT_SOURCE_DIR}/memory.ld)
 function(add_an386_image target)
     add_executable(${target} startup.S boot_post.S boot_test.c ${PROJECT_SOURCE_DIR}/hal/mps2/safety_timer.c
-        ${PROJECT_SOURCE_DIR}/hal/mps2/safety_io.c)
+        ${PROJECT_SOURCE_DIR}/hal/mps2/safety_io.c
+        ${PROJECT_SOURCE_DIR}/hal/mps2/mpu_monitor.c)
     target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/hal/mps2)
     set_target_properties(${target} PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${linker_script};${CMAKE_CURRENT_SOURCE_DIR}/image_crc.py")
     target_link_libraries(${target} PRIVATE freertos_kernel opensafety_safety_function)
@@ -77,3 +78,9 @@ target_compile_definitions(osr_qemu_clock_drift PRIVATE OSR_TEST_CLOCK_DRIFT=1)
 
 add_an386_test(osr_qemu_brownout qemu_brownout_log_recovery)
 target_compile_definitions(osr_qemu_brownout PRIVATE OSR_TEST_BROWNOUT=1)
+
+add_an386_test(osr_qemu_mpu_repair qemu_mpu_repair_escalation)
+target_compile_definitions(osr_qemu_mpu_repair PRIVATE OSR_TEST_MPU_REPAIR=1)
+
+add_an386_test(osr_qemu_mpu_ctrl qemu_mpu_control_reset)
+target_compile_definitions(osr_qemu_mpu_ctrl PRIVATE OSR_TEST_MPU_CTRL=1)

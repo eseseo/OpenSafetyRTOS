@@ -37,9 +37,30 @@ The host test interrupts individual word writes and checks that retry leaves
 the prior committed slot intact. Neither fixture models EEPROM programming
 or physical power loss.
 
+## SSR-009 evidence on AN386
+
+The privileged verifier installs peripheral protection before QM startup.
+The [AN386 monitor](../../hal/mps2/mpu_monitor.c) captures the control register
+and fixed regions 4–7 at that point and verifies the snapshot CRC on each
+monitor pass. PendSV owns slots 0–3. The separate A/B/A test samples those
+slots using the active process stack. Production integration still needs an
+independently validated initial map and continuous task-specific checks.
+
+| CTest | Injection and observed response |
+| --- | --- |
+| `qemu_mpu_repair_escalation` | The privileged task changes region 4 access permissions before each of three IRQ8 samples. The test checks readback, per-region occurrence count, Level 1 twice and Level 2 with output inhibited on the third sample. |
+| `qemu_mpu_control_reset` | The privileged task changes HFNMIENA while leaving the MPU enabled. The normal monitor requests Level 3. A retained witness confirms output inhibition and reboot. |
+
+The fixture counts repeated faults by slot since boot. A bad snapshot CRC,
+control mismatch or failed repair readback requests Level 3. Injection of
+snapshot corruption and stuck register writes remains open on target.
+Detection assumes that the timer, ISR code and exception stack remain usable.
+Review the per-slot counting policy and reset response against SSR-009 before
+release.
+
 ## Verification baseline
 
-Host CTest passed 12 executables. Twelve AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
+Host CTest passed 12 executables. Fourteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
 408/410 branches and 129/129 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The host tests now exercise early fault recording before state-manager binding,

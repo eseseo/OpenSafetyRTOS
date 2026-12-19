@@ -5,6 +5,7 @@
 #include "task.h"
 #include "safety_timer.h"
 #include "safety_io.h"
+#include "mpu_monitor.h"
 #include "safety/watchdog.h"
 #include "safety/mailbox.h"
 #include "safety/crc32.h"
@@ -15,6 +16,10 @@ extern const uint8_t osr_vectors[];
 extern const uint8_t osr_vectors_end[];
 #define SCB_VTOR (*(volatile const uint32_t *)0xE000ED08UL)
 static uint32_t vector_crc;
+#ifdef OSR_TEST_MPU_CTRL
+static volatile uint32_t ctrl_witness __attribute__((section(".noinit")));
+#define CTRL_WITNESS 0x4354524CU
+#endif
 #ifdef OSR_TEST_BROWNOUT
 #include "safety/brownout.h"
 static volatile safety_bod_pending_t bod_event __attribute__((section(".noinit")));
@@ -311,6 +316,15 @@ static void system_reset(void *ctx)
     bod_phase = 1U;
     __asm__ volatile("dsb" ::: "memory");
 #endif
+#ifdef OSR_TEST_MPU_CTRL
+    if (notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET || mps2_output_enabled() ||
+        (MPU_CTRL & 2U) == 0U)
+    {
+        osr_boot_test_fail();
+    }
+    ctrl_witness = CTRL_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
     for (;;)
@@ -393,7 +407,8 @@ static void monitor_cycle(uint32_t now_ms)
 {
     uint8_t sample = 0U;
     safety_status_t status;
-    if (!peripheral_policy(false) ||
+    const safety_status_t mpu_status = mps2_mpu_monitor_check(&monitor.state, now_ms);
+    if (mpu_status == SAFETY_ERR_STATE || !peripheral_policy(false) ||
         safety_ivt_check(SCB_VTOR, osr_vectors, vector_bytes(), vector_crc) != SAFETY_OK)
     {
         (void)safety_ss_enter(&monitor.state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
@@ -444,6 +459,13 @@ static void monitor_cycle(uint32_t now_ms)
         if (status == SAFETY_OK && sample == 37U)
         {
             accepted++;
+            /* A valid message only clears channel faults. Preserve a new
+             * MPU degradation for this pass without skipping reception. */
+            if (mpu_status == SAFETY_ERR_INTEGRITY &&
+                monitor.state.level == SAFETY_SS_LEVEL0_NORMAL)
+            {
+                (void)safety_ss_enter(&monitor.state, SAFETY_SS_LEVEL1_DEGRADED);
+            }
         }
         else if (status == (now_ms > SAFETY_MAILBOX_MAX_AGE_MS ? SAFETY_ERR_STALE : SAFETY_ERR_SEQUENCE))
         {
@@ -499,13 +521,55 @@ void osr_switch_pass(void)
 }
 #endif
 
+#ifdef OSR_TEST_MPU_REPAIR
+static volatile uint32_t repairs;
+
+static void verify_repair(uint32_t now_ms)
+{
+    const uint32_t pass = repairs + 1U;
+    const safety_ss_level_t expected = pass < 3U ? SAFETY_SS_LEVEL1_DEGRADED :
+                                                   SAFETY_SS_LEVEL2_CONTROLLED_STOP;
+    if (mps2_mpu_monitor_check(&monitor.state, now_ms) != SAFETY_ERR_INTEGRITY ||
+        !peripheral_policy(false) || mps2_mpu_fault_count(4U) != pass ||
+        notified_level != expected || monitor.state.level != expected ||
+        stop_requested != (pass == 3U) || mps2_output_enabled() != (pass < 3U))
+    {
+        osr_boot_test_fail();
+    }
+    repairs = pass;
+}
+
+static void inject_mpu_faults(void)
+{
+    for (uint32_t i = 0U; i < 3U; i++)
+    {
+        MPU_SELECT = portGENERAL_PERIPHERALS_REGION;
+        MPU_ATTR = PRIV_DEVICE_ATTR ^ (1UL << 25U);
+        __asm__ volatile("dsb\n\tisb" ::: "memory");
+        if (peripheral_policy(false))
+        {
+            osr_boot_test_fail();
+        }
+        if (i == 0U && !mps2_safety_timer_start(2U, verify_repair, osr_boot_test_fail))
+        {
+            osr_boot_test_fail();
+        }
+        while (repairs == i)
+        {
+            __asm__ volatile("wfi");
+        }
+    }
+    finish("IRQ8 repaired three MPU faults and inhibited output on the third pass\n", 0U);
+}
+#endif
+
 static void verify_scheduler(void *argument)
 {
     (void)argument;
 
     /* This privileged verifier is the first and highest-priority task.
      * Install the AN386 device policy before releasing the QM publisher. */
-    if (!peripheral_policy(true))
+    if (!peripheral_policy(true) || !mps2_mpu_monitor_init())
     {
         osr_boot_test_fail();
     }
@@ -527,6 +591,9 @@ static void verify_scheduler(void *argument)
     /* Model a QM critical section: SysTick/PendSV are masked but IRQ8
      * must still validate the mailbox and detect a stalled publisher. */
     taskENTER_CRITICAL();
+#ifdef OSR_TEST_MPU_REPAIR
+    inject_mpu_faults();
+#endif
 #ifdef OSR_TEST_BROWNOUT
     /* Synthetic BOD input on IRQ9 while the QM interrupt mask is active. */
     *(volatile uint8_t *)0xE000E409UL = 0U;
@@ -534,6 +601,15 @@ static void verify_scheduler(void *argument)
     *(volatile uint32_t *)0xE000E200UL = 1U << 9;
     __asm__ volatile("dsb\n\tisb" ::: "memory");
     osr_boot_test_fail();
+#endif
+#ifdef OSR_TEST_MPU_CTRL
+    /* Change HFNMIENA while keeping the MPU enabled. */
+    if ((MPU_CTRL & 2U) != 0U)
+    {
+        osr_boot_test_fail();
+    }
+    *(volatile uint32_t *)0xE000ED94UL = MPU_CTRL | 2U;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
 #endif
     if (!mps2_safety_timer_start(2U, monitor_cycle, osr_boot_test_fail))
     {
@@ -567,7 +643,7 @@ static void verify_scheduler(void *argument)
     {
         osr_boot_test_fail();
     }
-#if defined(OSR_TEST_IVT_RESET) || defined(OSR_TEST_DEVICE_FAULT) || defined(OSR_TEST_STALL_RESET)
+#if defined(OSR_TEST_MPU_CTRL) || defined(OSR_TEST_IVT_RESET) || defined(OSR_TEST_DEVICE_FAULT) || defined(OSR_TEST_STALL_RESET)
     osr_boot_test_fail();
 #endif
     finish("Cortex-M4 timer, mailbox and controlled stop passed\n", 0U);
@@ -684,6 +760,13 @@ void osr_boot_test_main(void)
     for (uint32_t i = 0U; i < SAFETY_BOD_SLOT_WORDS; i++)
     {
         bod_words[i] = SAFETY_BOD_EMPTY;
+    }
+#endif
+#ifdef OSR_TEST_MPU_CTRL
+    if (ctrl_witness == CTRL_WITNESS)
+    {
+        ctrl_witness = 0U;
+        finish("MPU control mismatch inhibited output and restarted the CPU\n", 0U);
     }
 #endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };
