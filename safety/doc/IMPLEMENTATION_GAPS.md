@@ -81,8 +81,8 @@ release.
 ## Static analysis
 
 The initial Cppcheck 2.20.0 scan found **183 MISRA C:2012 diagnostics and
-4 other style diagnostics** in project code. The 418 style diagnostics in
-included FreeRTOS files are reported separately in the XML. These are
+4 other style diagnostics** in project code. Included FreeRTOS style diagnostics are reported separately
+in XML (418 locally and 414 on Ubuntu in the initial runs). These are
 untriaged findings. For example, rule 17.3 reports include compiler intrinsics
 and inline assembly that need manual review against the target compiler.
 
@@ -105,6 +105,11 @@ FreeRTOS compilation is excluded from the project warning-as-error policy.
   Keep the XML, findings and summary from build-qemu/qa locally or download
   the cortex-m4-qa artifact from CI. Use the pinned tool build in
   [ci.yml](../../.github/workflows/ci.yml) to reproduce the scan.
+
+The consecutive watchdog reset test failed on the Ubuntu runner with QEMU
+8.2.2 and passed with 10.2.1 using the same compiler version. CI runs CTest
+in Ubuntu 26.04 and logs the emulator version. Local validation used QEMU
+11.0.0. The 8.2.2 failure remains unresolved.
 
 Release work includes disposition of each finding, review of dependencies,
 rule coverage mapping, analysis of rules outside the addon's coverage,

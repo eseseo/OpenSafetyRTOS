@@ -48,7 +48,7 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" ubuntu:26.04 bash -ec '
             apt-get update
-            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake qemu-system-arm python3
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake qemu-system-arm python3 binutils-arm-none-eabi
             qemu-system-arm --version
             ctest --test-dir build-arm --output-on-failure --no-tests=error
           '
