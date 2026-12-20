@@ -61,6 +61,15 @@ add_subdirectory(kernel)
 add_subdirectory(arch)
 add_subdirectory(hal)
 
+option(OPENSAFETY_QA "Treat first-party compiler warnings as errors" OFF)
+if(OPENSAFETY_QA)
+    foreach(target IN ITEMS opensafety_safety_function opensafety_arch_arm_cortex_m)
+        if(TARGET ${target})
+            target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Werror>")
+        endif()
+    endforeach()
+endif()
+
 # ---------------------------------------------------------------------------
 # Testing (CTest)
 #

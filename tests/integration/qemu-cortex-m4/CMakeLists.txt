@@ -23,6 +23,9 @@ function(add_an386_image target)
         ${PROJECT_SOURCE_DIR}/hal/mps2/safety_io.c
         ${PROJECT_SOURCE_DIR}/hal/mps2/mpu_monitor.c)
     target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/hal/mps2)
+    if(OPENSAFETY_QA)
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Werror>")
+    endif()
     set_target_properties(${target} PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${linker_script};${CMAKE_CURRENT_SOURCE_DIR}/image_crc.py")
     target_link_libraries(${target} PRIVATE freertos_kernel opensafety_safety_function)
     target_link_options(${target} PRIVATE -nostartfiles "LINKER:-T,${linker_script}"

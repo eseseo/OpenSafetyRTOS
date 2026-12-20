@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/../.."
+
+cmake -S tests/unit -B build-host -DOPENSAFETY_QA=ON
+cmake --build build-host --parallel
+ctest --test-dir build-host --output-on-failure --no-tests=error
+
+cmake -S . -B build-qemu -DOPENSAFETY_QA=ON -DTARGET_ARCH=arm-cortex-m \
+    -DSAFETY_ASIL_D=ON -DOPENSAFETY_QEMU_SMOKE=ON -DBUILD_TESTING=ON \
+    -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake
+cmake --build build-qemu --parallel
+ctest --test-dir build-qemu --output-on-failure --no-tests=error
+python3 tools/qa/check.py "$@"

@@ -78,6 +78,39 @@ Detection assumes that the timer, ISR code and exception stack remain usable.
 Review the per-slot counting policy and reset response against SSR-009 before
 release.
 
+## Static analysis
+
+The initial Cppcheck 2.20.0 scan found **183 MISRA C:2012 diagnostics and
+4 other style diagnostics** in project code. The 418 style diagnostics in
+included FreeRTOS files are reported separately in the XML. These are
+untriaged findings. For example, rule 17.3 reports include compiler intrinsics
+and inline assembly that need manual review against the target compiler.
+
+The [checker](../../tools/qa/check.py) scans C sources under kernel/safety/src,
+arch/arm-cortex-m/src and hal/mps2 and the headers they include. It models one
+C99 ARM32 ASIL-D configuration. The standard headers stdint.h, stddef.h and
+stdbool.h use Cppcheck's model. Assembly, other configurations, standalone
+test sources and the full FreeRTOS source tree are outside this scan.
+FreeRTOS compilation is excluded from the project warning-as-error policy.
+
+- Every run checks detection of rule 15.5 and an out-of-bounds access.
+  Missing project includes, unexpected non-style diagnostics and analyzer
+  failures stop the check with exit code 2.
+- Normal mode compares file, diagnostic ID, trimmed source line and occurrence
+  count with [findings.txt](../../tools/qa/findings.txt). Any difference exits
+  with code 1. Identical lines within a file are indistinguishable. Review the
+  diff and delete resolved entries in the same change as the fix. Do not
+  refresh the list automatically. The list grants no deviations.
+- Strict mode also exits with code 1 for any remaining project finding.
+  Keep the XML, findings and summary from build-qemu/qa locally or download
+  the cortex-m4-qa artifact from CI. Use the pinned tool build in
+  [ci.yml](../../.github/workflows/ci.yml) to reproduce the scan.
+
+Release work includes disposition of each finding, review of dependencies,
+rule coverage mapping, analysis of rules outside the addon's coverage,
+approved deviations and tool qualification. A green regression run alone
+does not establish MISRA compliance or ASIL-D readiness.
+
 ## Verification baseline
 
 Host CTest passed 12 executables. Nineteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,

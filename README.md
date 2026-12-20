@@ -267,6 +267,23 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure --no-tests=error
 ```
 
+### Code QA and MISRA C:2012
+
+With the host and QEMU prerequisites, Python 3.9+ and Cppcheck 2.20.0
+(including the MISRA addon) on PATH, run from the repository root:
+
+```sh
+sh tools/qa/run.sh
+# After configuring build-qemu, check all outstanding project findings:
+python3 tools/qa/check.py --strict
+```
+
+The first command enables compiler warnings as errors on project targets,
+runs host and QEMU tests and compares static diagnostics with the
+[tracked findings](tools/qa/findings.txt). This comparison can pass with
+open findings. See [scope and review procedure](safety/doc/IMPLEMENTATION_GAPS.md#static-analysis)
+for exclusions and the distinction between regression and release checks.
+
 ### Configured safety channels
 
 At boot the integrator calls `safety_channel_open` once while the publisher

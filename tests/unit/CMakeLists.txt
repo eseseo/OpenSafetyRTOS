@@ -24,6 +24,10 @@ enable_testing()
 set(OSR_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 
 add_compile_options(-Wall -Wextra -Wconversion -Wshadow -Wundef)
+option(OPENSAFETY_QA "Treat host compiler warnings as errors" OFF)
+if(OPENSAFETY_QA)
+    add_compile_options(-Werror)
+endif()
 
 # The code under test: the exact same sources the target build compiles
 # (hardware access is injected via ops structs; target-only register

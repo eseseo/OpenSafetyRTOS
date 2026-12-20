@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+  workflow_dispatch:
   pull_request:
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Configure and build host tests
         run: |
-          cmake -S tests/unit -B build-host
+          cmake -S tests/unit -B build-host -DOPENSAFETY_QA=ON
           cmake --build build-host --parallel
       - name: Run host tests
         run: ctest --test-dir build-host --output-on-failure --no-tests=error
@@ -37,7 +37,7 @@ jobs:
             gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
       - name: Configure and build Cortex-M4 targets
         run: |
-          cmake -S . -B build-arm \
+          cmake -S . -B build-arm -DOPENSAFETY_QA=ON \
             -DTARGET_ARCH=arm-cortex-m \
             -DSAFETY_ASIL_D=ON \
             -DOPENSAFETY_QEMU_SMOKE=ON \
@@ -45,3 +45,23 @@ jobs:
           cmake --build build-arm --parallel
       - name: Run QEMU boot test
         run: ctest --test-dir build-arm --output-on-failure --no-tests=error
+      - name: Check out Cppcheck 2.20.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: cppcheck-opensource/cppcheck
+          ref: 502c802a69c78f3d8cfd9973aa2108ae169c73b5
+          path: build-cppcheck
+          persist-credentials: false
+      - name: Build pinned Cppcheck
+        run: make -C build-cppcheck -j2 cppcheck CXXFLAGS="-O1 -std=c++17"
+      - name: Check MISRA C:2012 and Cppcheck diagnostics
+        run: PATH="$GITHUB_WORKSPACE/build-cppcheck:$PATH" python3 tools/qa/check.py --build-dir build-arm
+      - name: Publish QA summary
+        if: always() && hashFiles('build-arm/qa/summary.txt') != ''
+        run: head -n 1 build-arm/qa/summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive static analysis evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: cortex-m4-qa
+          path: build-arm/qa/
