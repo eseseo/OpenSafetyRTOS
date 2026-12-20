@@ -191,6 +191,82 @@ static bool peripheral_policy(bool install)
     return valid;
 }
 
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+#define MPU_FATAL_WITNESS 0xFA17A386U
+static volatile uint32_t fatal_witness __attribute__((section(".noinit")));
+static volatile bool injection_armed;
+
+#ifdef OSR_TEST_MPU_STUCK
+static volatile uint32_t original_attr;
+static volatile uint32_t repair_attempts;
+
+void osr_mpu_after_write(uint32_t slot);
+void osr_mpu_after_write(uint32_t slot)
+{
+    /* Verify the real write first, then emulate a bit stuck at zero before
+     * the monitor performs its own readback. */
+    if (slot != OSR_TEST_MPU_STUCK || MPU_SELECT != slot || MPU_ATTR != original_attr)
+    {
+        osr_boot_test_fail();
+    }
+    repair_attempts++;
+    MPU_ATTR = original_attr & ~portMPU_REGION_EXECUTE_NEVER;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
+}
+#else
+void osr_corrupt_mpu_shadow(void);
+#endif
+
+static void inject_fatal_mpu_fault(void)
+{
+    if (mps2_mpu_monitor_check(&monitor.state, 0U) != SAFETY_OK)
+    {
+        osr_boot_test_fail();
+    }
+#ifdef OSR_TEST_MPU_STUCK
+    MPU_SELECT = OSR_TEST_MPU_STUCK;
+    original_attr = MPU_ATTR;
+    MPU_ATTR = original_attr & ~portMPU_REGION_EXECUTE_NEVER;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
+    if (MPU_ATTR == original_attr)
+    {
+        osr_boot_test_fail();
+    }
+#else
+    osr_corrupt_mpu_shadow();
+#endif
+    injection_armed = true;
+}
+
+static void verify_fatal_mpu_reset(void)
+{
+    uint32_t ipsr;
+    __asm__ volatile("mrs %0, ipsr" : "=r"(ipsr));
+    if (!injection_armed || ipsr != 24U || mps2_output_enabled() ||
+        notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET ||
+        monitor.state.level != SAFETY_SS_LEVEL3_EMERGENCY_RESET)
+    {
+        osr_boot_test_fail();
+    }
+#ifdef OSR_TEST_MPU_STUCK
+    MPU_SELECT = OSR_TEST_MPU_STUCK;
+    if (repair_attempts != 1U || mps2_mpu_fault_count(OSR_TEST_MPU_STUCK) != 1U ||
+        MPU_ATTR != (original_attr & ~portMPU_REGION_EXECUTE_NEVER))
+    {
+        osr_boot_test_fail();
+    }
+#else
+    /* A damaged map must never be applied to the live peripheral region. */
+    if (!peripheral_policy(false) || mps2_mpu_fault_count(4U) != 0U)
+    {
+        osr_boot_test_fail();
+    }
+#endif
+    fatal_witness = MPU_FATAL_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
+}
+#endif
+
 static void unprivileged_probe(void *argument)
 {
     uint32_t control;
@@ -342,6 +418,9 @@ static void system_reset(void *ctx)
     saved_map_witness = SAVED_MAP_WITNESS;
     __asm__ volatile("dsb" ::: "memory");
 #endif
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+    verify_fatal_mpu_reset();
+#endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
     for (;;)
@@ -425,6 +504,10 @@ static void monitor_cycle(uint32_t now_ms)
     uint8_t sample = 0U;
     safety_status_t status;
     const safety_status_t mpu_status = mps2_mpu_monitor_check(&monitor.state, now_ms);
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+    /* The monitor itself must request reset on its first pass. */
+    osr_boot_test_fail();
+#endif
     if (mpu_status == SAFETY_ERR_MPU_TRANSITION)
     {
         return;
@@ -651,6 +734,9 @@ static void verify_scheduler(void *argument)
     xMPU_SETTINGS *settings = xTaskGetMPUSettings(probe_handle);
     settings->xRegion[0].ulRegionAttribute ^= portMPU_REGION_EXECUTE_NEVER;
 #endif
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+    inject_fatal_mpu_fault();
+#endif
     if (!mps2_safety_timer_start(2U, monitor_cycle, osr_boot_test_fail))
     {
         osr_boot_test_fail();
@@ -814,6 +900,13 @@ void osr_boot_test_main(void)
     {
         saved_map_witness = 0U;
         finish("Saved MPU context corruption caused Level 3 restart\n", 0U);
+    }
+#endif
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+    if (fatal_witness == MPU_FATAL_WITNESS)
+    {
+        fatal_witness = 0U;
+        finish("Fatal MPU fault inhibited output and reset on first IRQ8 pass\n", 0U);
     }
 #endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };

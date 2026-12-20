@@ -66,18 +66,21 @@ the generated maps independently of the port that programs them.
 | `qemu_dynamic_mpu_repair` | A linker wrapper forces IRQ8 between TCB selection and MPU reload. After deferral, two alternating writers exercise all four slots. Nine injections cover a peer base, mailbox permissions, an enabled unused slot and stack permissions. The test checks readback, per-slot counts, Level 1 and Level 2 with output inhibition on the third slot 0 fault. |
 | `qemu_saved_mpu_reset` | The privileged verifier changes the inactive publisher's saved stack permissions. The timer detects the mismatch while the verifier is still running. A retained witness confirms Level 3 output inhibition and restart. |
 | `qemu_mpu_repair_escalation` | The privileged task changes region 4 access permissions before each of three IRQ8 samples. The test checks readback, per-region occurrence count, Level 1 twice and Level 2 with output inhibited on the third sample. |
+| `qemu_mpu_repair_failed_slot_3`, `qemu_mpu_repair_failed_slot_4` | Clear execute-never on the active stack or peripheral mapping. After one verified repair write, a test hook clears the same bit before readback. The first IRQ8 must request Level 3 with one recorded mismatch, the bit still clear and output inhibited. A retained witness confirms the restart. |
+| `qemu_mpu_shadow_corruption` | Flip a bit in the sealed peripheral descriptor, preserving its original CRC and the live registers. The first IRQ8 must request Level 3 before any slot 4 repair, with the original peripheral permissions intact and output inhibited. The next boot verifies the reset witness. |
 | `qemu_mpu_control_reset` | The privileged task changes HFNMIENA while leaving the MPU enabled. The normal monitor requests Level 3. A retained witness confirms output inhibition and reboot. |
 
 The fixture counts repeated faults by slot since boot. A bad snapshot CRC,
-control mismatch or failed repair readback requests Level 3. Injection of
-snapshot corruption and stuck register writes remains open on target.
+control mismatch or failed repair readback requests Level 3. The QEMU fault images exercise the normal comparison and reset paths.
+The write-failure hook emulates a failed readback after a successful write.
+Physical register faults and memory corruption still require target tests.
 Detection assumes that the timer, ISR code and exception stack remain usable.
 Review the per-slot counting policy and reset response against SSR-009 before
 release.
 
 ## Verification baseline
 
-Host CTest passed 12 executables. Sixteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
+Host CTest passed 12 executables. Nineteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
 408/410 branches and 129/129 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The host tests now exercise early fault recording before state-manager binding,

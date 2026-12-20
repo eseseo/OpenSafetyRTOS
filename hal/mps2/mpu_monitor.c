@@ -133,6 +133,19 @@ static uint32_t map_crc(void)
     return safety_crc32((const uint8_t *)&expected, sizeof(expected));
 }
 
+#ifdef OSR_TEST_MPU_SHADOW
+/* Test image only. Leave the seal and live hardware intact. */
+void osr_corrupt_mpu_shadow(void);
+void osr_corrupt_mpu_shadow(void)
+{
+    expected.regions[0].attr ^= portMPU_REGION_EXECUTE_NEVER;
+}
+#endif
+
+#ifdef OSR_TEST_MPU_STUCK
+void osr_mpu_after_write(uint32_t slot);
+#endif
+
 static region_t read_selected(void)
 {
     region_t region;
@@ -237,6 +250,9 @@ safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
         BASE_REG = target.base;
         ATTR_REG = target.attr;
         __asm__ volatile("dsb\n\tisb" ::: "memory");
+#ifdef OSR_TEST_MPU_STUCK
+        osr_mpu_after_write(i);
+#endif
         const region_t restored = read_selected();
         if (restored.base != target.base || restored.attr != target.attr)
         {

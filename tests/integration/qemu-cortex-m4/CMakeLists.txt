@@ -92,3 +92,11 @@ target_link_options(osr_qemu_dynamic_mpu PRIVATE "LINKER:--wrap=vTaskSwitchConte
 
 add_an386_test(osr_qemu_saved_mpu qemu_saved_mpu_reset)
 target_compile_definitions(osr_qemu_saved_mpu PRIVATE OSR_TEST_SAVED_MPU=1)
+
+foreach(slot IN ITEMS 3 4)
+    add_an386_test(osr_qemu_mpu_stuck_${slot} qemu_mpu_repair_failed_slot_${slot})
+    target_compile_definitions(osr_qemu_mpu_stuck_${slot} PRIVATE OSR_TEST_MPU_STUCK=${slot})
+endforeach()
+
+add_an386_test(osr_qemu_mpu_shadow qemu_mpu_shadow_corruption)
+target_compile_definitions(osr_qemu_mpu_shadow PRIVATE OSR_TEST_MPU_SHADOW=1)
