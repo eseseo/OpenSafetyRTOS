@@ -24,7 +24,7 @@ jobs:
         run: ctest --test-dir build-host --output-on-failure --no-tests=error
 
   cortex-m4:
-    name: Cortex-M4 build and QEMU boot
+    name: Cortex-M4, QEMU and static analysis
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -37,15 +37,24 @@ jobs:
             gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
       - name: Configure and build Cortex-M4 targets
         run: |
-          cmake -S . -B build-arm -DOPENSAFETY_QA=ON \
+          cmake -S . -B build-arm -DPython3_EXECUTABLE=/usr/bin/python3 -DOPENSAFETY_QA=ON \
             -DTARGET_ARCH=arm-cortex-m \
             -DSAFETY_ASIL_D=ON \
             -DOPENSAFETY_QEMU_SMOKE=ON \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake
           cmake --build build-arm --parallel
-      - name: Run QEMU boot test
-        run: ctest --test-dir build-arm --output-on-failure --no-tests=error
+      - name: Run QEMU tests
+        # Keep the host compiler fixed while selecting a newer AN386 emulator.
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" ubuntu:26.04 bash -ec '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake qemu-system-arm python3
+            qemu-system-arm --version
+            ctest --test-dir build-arm --output-on-failure --no-tests=error
+          '
       - name: Check out Cppcheck 2.20.0
+        if: "!cancelled()"
+        id: analyzer_source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: cppcheck-opensource/cppcheck
@@ -53,8 +62,11 @@ jobs:
           path: build-cppcheck
           persist-credentials: false
       - name: Build pinned Cppcheck
+        if: "!cancelled() && steps.analyzer_source.outcome == 'success'"
+        id: analyzer_build
         run: make -C build-cppcheck -j2 cppcheck CXXFLAGS="-O1 -std=c++17"
       - name: Check MISRA C:2012 and Cppcheck diagnostics
+        if: "!cancelled() && steps.analyzer_build.outcome == 'success'"
         run: PATH="$GITHUB_WORKSPACE/build-cppcheck:$PATH" python3 tools/qa/check.py --build-dir build-arm
       - name: Publish QA summary
         if: always() && hashFiles('build-arm/qa/summary.txt') != ''
