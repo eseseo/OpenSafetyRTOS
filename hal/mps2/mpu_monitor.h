@@ -8,8 +8,12 @@
 
 /* Register each static task before scheduler start, including idle. Supply
  * the original creation parameters. NULL regions denote a privileged task. */
-bool mps2_mpu_register_task(StaticTask_t *tcb, StackType_t *stack,
+bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
                             configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions);
+
+#ifdef OSR_TEST_SAVED_MPU
+bool mps2_corrupt_saved_stack(const StaticTask_t *storage);
+#endif
 
 /* Capture the trusted AN386 FreeRTOS static map before releasing QM. */
 bool mps2_mpu_monitor_init(void);

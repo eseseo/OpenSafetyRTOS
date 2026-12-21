@@ -68,9 +68,8 @@ const safety_fault_record_t *safety_fault_get_record(void)
 #define SCB_BFAR   (*(volatile uint32_t *)0xE000ED38UL)
 
 /* Exception stack frame layout: r0,r1,r2,r3,r12,lr,pc,xpsr. */
-void safety_fault_c_handler(const uint32_t *frame);
-
-void safety_fault_c_handler(const uint32_t *frame)
+/* Referenced only by the branch in the naked assembly entry below. */
+__attribute__((used)) static void safety_fault_c_handler(const uint32_t *frame)
 {
     uint32_t pc = 0U;
     uint32_t lr = 0U;

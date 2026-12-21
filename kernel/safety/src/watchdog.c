@@ -74,18 +74,18 @@ safety_status_t safety_wdg_cycle_end(safety_wdg_t *wdg)
 
 safety_status_t safety_wdg_cycle_end_at(safety_wdg_t *wdg, uint32_t elapsed_ms)
 {
-    if ((wdg == NULL) || (wdg->ops == NULL))
+    safety_status_t status = SAFETY_ERR_PARAM;
+    if ((wdg != NULL) && (wdg->ops != NULL))
     {
-        return SAFETY_ERR_PARAM;
-    }
-    if ((elapsed_ms - wdg->last_kick_ms) > SAFETY_WDG_KICK_PERIOD_MS)
-    {
-        wdg->deadline_missed = true;
-    }
-    safety_status_t status = safety_wdg_cycle_end(wdg);
-    if (status == SAFETY_OK)
-    {
-        wdg->last_kick_ms = elapsed_ms;
+        if ((elapsed_ms - wdg->last_kick_ms) > SAFETY_WDG_KICK_PERIOD_MS)
+        {
+            wdg->deadline_missed = true;
+        }
+        status = safety_wdg_cycle_end(wdg);
+        if (status == SAFETY_OK)
+        {
+            wdg->last_kick_ms = elapsed_ms;
+        }
     }
     return status;
 }

@@ -281,7 +281,8 @@ python3 tools/qa/check.py --strict
 The first command enables compiler warnings as errors on project targets,
 runs host and QEMU tests and compares static diagnostics with the
 [tracked findings](tools/qa/findings.txt). This comparison can pass with
-open findings. See [scope and review procedure](safety/doc/IMPLEMENTATION_GAPS.md#static-analysis)
+open findings. Review the [individual dispositions and deviation requests](safety/doc/MISRA_DEVIATIONS.md)
+and [scope and review procedure](safety/doc/IMPLEMENTATION_GAPS.md#static-analysis)
 for exclusions and the distinction between regression and release checks.
 
 ### Configured safety channels

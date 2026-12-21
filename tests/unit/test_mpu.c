@@ -154,8 +154,10 @@ int main(void)
         safety_mpu_region_cfg_t cfg;
         UT_CHECK(safety_mpu_region_make(0x20001000U, 0x4000U, 0U, &cfg) ==
                  SAFETY_ERR_RANGE);
-        UT_CHECK(safety_mpu_region_make(0x20004000U, 0x4000U, 0U, &cfg) ==
+        const uint32_t shared_ro = SAFETY_MPU_AP_PRIV_RW_URO << SAFETY_MPU_RASR_AP_SHIFT;
+        UT_CHECK(safety_mpu_region_make(0x20004000U, 0x4000U, shared_ro, &cfg) ==
                  SAFETY_OK);
+        UT_CHECK(((cfg.rasr >> SAFETY_MPU_RASR_AP_SHIFT) & 7U) == 2U);
     }
 
     /* --- shadow build + self-verify --------------------------------------- */

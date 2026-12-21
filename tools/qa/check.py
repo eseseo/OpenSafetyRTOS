@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the repository's Cppcheck and MISRA C:2012 regression checks."""
 import argparse
+import csv
 from collections import Counter
 import os
 from pathlib import Path
@@ -43,6 +44,41 @@ def check_analyzer(command, output):
         ids = {error.attrib["id"] for error in errors}
         if not {"misra-c2012-15.5", "arrayIndexOutOfBounds"} <= ids:
             raise ValueError(f"Analyzer self-test failed: {sorted(ids)}")
+
+
+def review_register(output):
+    """Keep every accepted diagnostic tied to a documented disposition."""
+    cases = {
+        "FP1": "17.3", "FP2": "20.7", "FP3": "2.5", "FP4": "8.7",
+        "D01": "11.4", "D02": "11.4", "D03": "11.5", "D04": "2.5", "D05": "8.7",
+        "QA1": "constParameterCallback",
+    }
+    register = BASELINE.with_name("dispositions.csv")
+    seen = set()
+    tracked = Counter()
+    counts = Counter()
+    with register.open(newline="") as stream:
+        for row in csv.DictReader(stream):
+            ident, case = row["id"], row["case"]
+            key, rule = row["active_finding"], row["rule"]
+            if not ident or ident in seen or not row["basis"]:
+                raise ValueError(f"Invalid review record {ident}")
+            seen.add(ident)
+            if case == "FIX":
+                if key != "-":
+                    raise ValueError(f"Fixed record still active: {ident}")
+                continue
+            if (case not in cases or cases[case] != rule.removeprefix("misra-c2012-")
+                    or f" | {rule} | " not in key):
+                raise ValueError(f"Unclassified diagnostic {ident}")
+            tracked[key] += 1
+            counts[case] += 1
+    if not {f"Q{i:03}" for i in range(1, 188)} <= seen:
+        raise ValueError("Incomplete original 187-finding register")
+    if tracked != Counter(BASELINE.read_text().splitlines()):
+        raise ValueError("Mismatch between findings.txt and dispositions.csv")
+    (output / register.name).write_bytes(register.read_bytes())
+    return tracked, counts
 
 
 def main():
@@ -99,13 +135,14 @@ def main():
         current[key] += 1
         diagnostics.append((key, f"{relative}:{line}:{loc.get('column', '0')} {rule}"))
     (output / "findings.txt").write_text("".join(key + "\n" for key in sorted(current.elements())))
-    baseline = Counter(BASELINE.read_text().splitlines())
+    baseline, counts = review_register(output)
     new = current - baseline
     removed = baseline - current
     misra = sum(" | misra-c2012-" in key for key, _ in diagnostics)
     summary = (f"{version}, {len(sources)} C files, {misra} MISRA and "
                f"{len(diagnostics)-misra} other project findings, {external} dependency findings. "
                f"New {sum(new.values())}, removed {sum(removed.values())}.")
+    summary += " Tracked cases " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
     print(summary)
     (output / "summary.txt").write_text(summary + "\n" + "\n".join(
         text for _, text in diagnostics) + "\n")
@@ -113,13 +150,13 @@ def main():
         if args.strict or key in new:
             print(message, file=sys.stderr)
     if removed:
-        print("Remove resolved entries from tools/qa/findings.txt after reviewing the diff.", file=sys.stderr)
+        print("Review removals in findings.txt and mark the corresponding dispositions.csv records FIX.", file=sys.stderr)
     return int(bool(new or removed or (args.strict and current)))
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, ET.ParseError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, KeyError, csv.Error, ET.ParseError, subprocess.CalledProcessError) as exc:
         print(f"QA execution failed: {exc}", file=sys.stderr)
         sys.exit(2)

@@ -103,3 +103,6 @@ endforeach()
 
 add_an386_test(osr_qemu_mpu_shadow qemu_mpu_shadow_corruption)
 target_compile_definitions(osr_qemu_mpu_shadow PRIVATE OSR_TEST_MPU_SHADOW=1)
+
+add_an386_test(osr_qemu_unknown_tcb qemu_uncreated_mpu_task_rejected)
+target_compile_definitions(osr_qemu_unknown_tcb PRIVATE OSR_TEST_UNKNOWN_TCB=1)

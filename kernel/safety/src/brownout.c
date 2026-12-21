@@ -35,52 +35,72 @@ void safety_bod_irq_handler(volatile safety_bod_pending_t *pending, uint32_t slo
     (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
 }
 
+static safety_status_t persist_event(const safety_bod_store_t *store,
+                                     const safety_bod_pending_t *event)
+{
+    const uint32_t expected[] = { event->timestamp, event->cause, event->consecutive,
+                                  event->crc, BOD_COMMIT };
+    uint32_t commit;
+    safety_status_t status = SAFETY_OK;
+    if (!store->read(store->ctx, event->slot, SAFETY_BOD_SLOT_WORDS - 1U, &commit))
+    {
+        status = SAFETY_ERR_STATE;
+    }
+    for (uint32_t word = 0U; word < SAFETY_BOD_SLOT_WORDS; word++)
+    {
+        if (status != SAFETY_OK)
+        {
+            break;
+        }
+        uint32_t value;
+        if (!store->read(store->ctx, event->slot, word, &value))
+        {
+            status = SAFETY_ERR_STATE;
+        }
+        else if (value == expected[word])
+        {
+            /* Already durable, including after an interrupted write. */
+        }
+        else if (commit == BOD_COMMIT)
+        {
+            status = SAFETY_ERR_INTEGRITY;
+        }
+        else if (!store->write(store->ctx, event->slot, word, expected[word]) ||
+                 !store->read(store->ctx, event->slot, word, &value) || (value != expected[word]))
+        {
+            status = SAFETY_ERR_STATE;
+        }
+        else
+        {
+            /* Read-back confirmed this word. */
+        }
+    }
+    return status;
+}
+
 safety_status_t safety_bod_recover(volatile safety_bod_pending_t *pending,
                                    volatile safety_reset_history_t *history,
                                    const safety_bod_store_t *store)
 {
-    if ((pending == NULL) || (history == NULL) || (store == NULL) ||
-        (store->read == NULL) || (store->write == NULL))
+    safety_status_t status = SAFETY_ERR_PARAM;
+    if ((pending != NULL) && (history != NULL) && (store != NULL) &&
+        (store->read != NULL) && (store->write != NULL))
     {
-        return SAFETY_ERR_PARAM;
-    }
-    const safety_bod_pending_t event = *pending;
-    if ((event.marker != BOD_READY) || (event.slot >= store->slots) ||
-        (event.cause != SAFETY_RESET_BROWNOUT) ||
-        (event.crc != event_crc(event.slot, event.timestamp, event.cause, event.consecutive)))
-    {
-        return SAFETY_ERR_INTEGRITY;
-    }
-    const uint32_t expected[] = { event.timestamp, event.cause, event.consecutive,
-                                  event.crc, BOD_COMMIT };
-    uint32_t commit;
-    if (!store->read(store->ctx, event.slot, SAFETY_BOD_SLOT_WORDS - 1U, &commit))
-    {
-        return SAFETY_ERR_STATE;
-    }
-    for (uint32_t word = 0U; word < SAFETY_BOD_SLOT_WORDS; word++)
-    {
-        uint32_t value;
-        if (!store->read(store->ctx, event.slot, word, &value))
+        const safety_bod_pending_t event = *pending;
+        status = SAFETY_ERR_INTEGRITY;
+        if ((event.marker == BOD_READY) && (event.slot < store->slots) &&
+            (event.cause == (uint32_t)SAFETY_RESET_BROWNOUT) &&
+            (event.crc == event_crc(event.slot, event.timestamp, event.cause, event.consecutive)))
         {
-            return SAFETY_ERR_STATE;
-        }
-        if (value != expected[word])
-        {
-            if (commit == BOD_COMMIT)
+            status = persist_event(store, &event);
+            if (status == SAFETY_OK)
             {
-                return SAFETY_ERR_INTEGRITY;
-            }
-            if (!store->write(store->ctx, event.slot, word, expected[word]) ||
-                !store->read(store->ctx, event.slot, word, &value) || value != expected[word])
-            {
-                return SAFETY_ERR_STATE;
+                /* Idempotent even if reset splits the boot history publication. */
+                safety_reset_history_restore_brownout(history, event.consecutive);
+                __atomic_thread_fence(__ATOMIC_SEQ_CST);
+                pending->marker = 0U;
             }
         }
     }
-    /* Idempotent even if reset splits the boot history publication. */
-    safety_reset_history_restore_brownout(history, event.consecutive);
-    __atomic_thread_fence(__ATOMIC_SEQ_CST);
-    pending->marker = 0U;
-    return SAFETY_OK;
+    return status;
 }

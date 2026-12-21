@@ -43,7 +43,7 @@ typedef enum
  * Produces a negative-size array type on failure.
  */
 #define SAFETY_STATIC_ASSERT(cond, name) \
-    typedef char safety_static_assert_##name[(cond) ? 1 : -1]
+    enum { name = sizeof(char[(cond) ? 1 : -1]) }
 
 #ifdef __cplusplus
 }

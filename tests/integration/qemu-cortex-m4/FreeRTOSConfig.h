@@ -23,12 +23,15 @@
 #define configENFORCE_SYSTEM_CALLS_FROM_KERNEL_ONLY 1
 #define configSYSTEM_CALL_STACK_SIZE             128U
 #define configPROTECTED_KERNEL_OBJECT_POOL_SIZE  4
-#define configKERNEL_INTERRUPT_PRIORITY          0xE0U
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY     0x80U
 
 #define INCLUDE_vTaskSuspend                     1
 #define INCLUDE_eTaskGetState                    1
 #define INCLUDE_vTaskDelay                       1
+
+struct tskTaskControlBlock;
+void mps2_task_created(struct tskTaskControlBlock *task);
+#define traceTASK_CREATE(task) mps2_task_created(task)
 
 void osr_boot_test_fail(void) __attribute__((noreturn));
 #define configASSERT(condition) do { if (!(condition)) { osr_boot_test_fail(); } } while (0)

@@ -680,6 +680,13 @@ static void verify_scheduler(void *argument)
 
     /* This privileged verifier is the first and highest-priority task.
      * Install the AN386 device policy before releasing the QM publisher. */
+#ifdef OSR_TEST_UNKNOWN_TCB
+    if (!peripheral_policy(true) || mps2_mpu_monitor_init() || mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    finish("MPU registration rejected uncreated task storage before QM release\n", 0U);
+#endif
     if (!peripheral_policy(true) || !mps2_mpu_monitor_init())
     {
         osr_boot_test_fail();
@@ -731,8 +738,10 @@ static void verify_scheduler(void *argument)
 #endif
 #ifdef OSR_TEST_SAVED_MPU
     /* The inactive publisher would reload a corrupted stack on its next dispatch. */
-    xMPU_SETTINGS *settings = xTaskGetMPUSettings(probe_handle);
-    settings->xRegion[0].ulRegionAttribute ^= portMPU_REGION_EXECUTE_NEVER;
+    if (!mps2_corrupt_saved_stack(&probe_tcb))
+    {
+        osr_boot_test_fail();
+    }
 #endif
 #if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
     inject_fatal_mpu_fault();
@@ -970,6 +979,12 @@ void osr_boot_test_main(void)
         __asm__ volatile("wfi");
     }
 #endif
+#ifdef OSR_TEST_UNKNOWN_TCB
+    static StaticTask_t uncreated;
+    const StaticTask_t *verifier_storage = &uncreated;
+#else
+    const StaticTask_t *verifier_storage = &verifier_tcb;
+#endif
     vector_crc = safety_crc32(osr_vectors, vector_bytes());
     if (SCB_VTOR != (uintptr_t)osr_vectors ||
         safety_channel_open(&monitor, &sample_channel, &state_ops, sample_valid) != SAFETY_OK ||
@@ -980,7 +995,7 @@ void osr_boot_test_main(void)
 #endif
         || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,
                              NULL, 2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL
-        || !mps2_mpu_register_task(&verifier_tcb, verifier_stack, configMINIMAL_STACK_SIZE, NULL))
+        || !mps2_mpu_register_task(verifier_storage, verifier_stack, configMINIMAL_STACK_SIZE, NULL))
     {
         osr_boot_test_fail();
     }

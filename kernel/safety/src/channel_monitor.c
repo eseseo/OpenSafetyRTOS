@@ -10,11 +10,8 @@ static uint32_t current_ms(void *ctx)
 static bool check_payload(void *ctx, const uint8_t *data, uint32_t len, uint32_t schema)
 {
     const safety_channel_monitor_t *monitor = ctx;
-    if ((monitor->config != NULL) && (schema != monitor->config->schema_id))
-    {
-        return false;
-    }
-    return monitor->check(monitor->state.ops->ctx, data, len, schema);
+    const bool valid = (monitor->config == NULL) || (schema == monitor->config->schema_id);
+    return valid && monitor->check(monitor->state.ops->ctx, data, len, schema);
 }
 
 static void controlled_stop(void *ctx)
@@ -66,6 +63,10 @@ safety_status_t safety_channel_cycle(safety_channel_monitor_t *monitor, uint32_t
                 /* The receiver owns the consecutive-failure threshold. */
                 (void)safety_ss_enter(&monitor->state, SAFETY_SS_LEVEL1_DEGRADED);
             }
+            else
+            {
+                /* Preserve the current level for other errors. */
+            }
         }
     }
     return result;
@@ -82,11 +83,11 @@ safety_status_t safety_channel_open(safety_channel_monitor_t *monitor,
                                     const safety_ss_ops_t *state_ops,
                                     safety_channel_check_t check)
 {
-    if (!binding_valid(config))
+    safety_status_t status = SAFETY_ERR_PARAM;
+    if (binding_valid(config))
     {
-        return SAFETY_ERR_PARAM;
+        status = safety_channel_init(monitor, state_ops, check);
     }
-    safety_status_t status = safety_channel_init(monitor, state_ops, check);
     if (status == SAFETY_OK)
     {
         config->storage->slot = (safety_mailbox_t){ 0 };
@@ -101,23 +102,23 @@ safety_status_t safety_channel_open(safety_channel_monitor_t *monitor,
 safety_status_t safety_channel_send(const safety_channel_config_t *config,
                                     const uint8_t *value, uint32_t size)
 {
-    if (!binding_valid(config) || (value == NULL) || (size > SAFETY_MAILBOX_DATA_MAX))
+    safety_status_t status = SAFETY_ERR_PARAM;
+    if (binding_valid(config) && (value != NULL) && (size <= SAFETY_MAILBOX_DATA_MAX))
     {
-        return SAFETY_ERR_PARAM;
-    }
-    safety_mailbox_t frame;
-    frame.sequence = config->storage->next_sequence;
-    frame.schema_id = config->schema_id;
-    frame.timestamp_ms = config->sender_ms();
-    frame.data_len = size;
-    for (uint32_t i = 0U; i < size; i++)
-    {
-        frame.data[i] = value[i];
-    }
-    safety_status_t status = safety_mailbox_publish(&config->storage->slot, &frame);
-    if (status == SAFETY_OK)
-    {
-        config->storage->next_sequence = frame.sequence + 1U;
+        safety_mailbox_t frame;
+        frame.sequence = config->storage->next_sequence;
+        frame.schema_id = config->schema_id;
+        frame.timestamp_ms = config->sender_ms();
+        frame.data_len = size;
+        for (uint32_t i = 0U; i < size; i++)
+        {
+            frame.data[i] = value[i];
+        }
+        status = safety_mailbox_publish(&config->storage->slot, &frame);
+        if (status == SAFETY_OK)
+        {
+            config->storage->next_sequence = frame.sequence + 1U;
+        }
     }
     return status;
 }
@@ -125,10 +126,11 @@ safety_status_t safety_channel_send(const safety_channel_config_t *config,
 safety_status_t safety_channel_receive(safety_channel_monitor_t *monitor, uint32_t now_ms,
                                        uint8_t *out, uint32_t capacity, uint32_t *len)
 {
-    if ((monitor == NULL) || (monitor->config == NULL))
+    safety_status_t status = SAFETY_ERR_PARAM;
+    if ((monitor != NULL) && (monitor->config != NULL))
     {
-        return SAFETY_ERR_PARAM;
+        status = safety_channel_cycle(monitor, now_ms, &monitor->config->storage->slot,
+                                      out, capacity, len);
     }
-    return safety_channel_cycle(monitor, now_ms, &monitor->config->storage->slot,
-                                out, capacity, len);
+    return status;
 }

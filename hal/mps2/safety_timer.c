@@ -14,6 +14,7 @@
 #define IRQ8_PRIORITY (*(volatile uint8_t *)0xE000E408UL)
 #define NVIC_ENABLE   REG32(0xE000E100UL)
 #define NVIC_CLEAR_PENDING REG32(0xE000E280UL)
+#define TIMER0_IRQ_MASK 0x00000100UL
 #define CLOCKS_PER_MS 25000U
 
 static void (*run_cycle)(uint32_t);
@@ -25,31 +26,33 @@ static uint32_t remainder;
 bool mps2_safety_timer_start(uint32_t period_ms, void (*cycle)(uint32_t),
                              void (*on_fault)(void))
 {
-    if (run_cycle != NULL || cycle == NULL || on_fault == NULL || period_ms == 0U ||
-        period_ms > UINT32_MAX / CLOCKS_PER_MS)
+    bool status = false;
+    if ((run_cycle == NULL) && (cycle != NULL) && (on_fault != NULL) && (period_ms != 0U) &&
+        (period_ms <= (UINT32_MAX / CLOCKS_PER_MS)))
     {
-        return false;
+        TIMER0_CTRL = 0U;
+        TIMER1_CTRL = 0U;
+        TIMER1_RELOAD = UINT32_MAX;
+        previous_count = TIMER1_VALUE;
+        TIMER1_CTRL = 1U;
+        run_cycle = cycle;
+        timer_fault = on_fault;
+        TIMER0_RELOAD = CLOCKS_PER_MS * period_ms;
+        TIMER0_INT = 1U;
+        IRQ8_PRIORITY = 0U;
+        NVIC_CLEAR_PENDING = TIMER0_IRQ_MASK;
+        NVIC_ENABLE = TIMER0_IRQ_MASK;
+        TIMER0_CTRL = 9U; /* Internal clock, interrupt enabled, counter enabled. */
+        status = true;
     }
-    TIMER0_CTRL = 0U;
-    TIMER1_CTRL = 0U;
-    TIMER1_RELOAD = UINT32_MAX;
-    previous_count = TIMER1_VALUE;
-    TIMER1_CTRL = 1U;
-    run_cycle = cycle;
-    timer_fault = on_fault;
-    TIMER0_RELOAD = CLOCKS_PER_MS * period_ms;
-    TIMER0_INT = 1U;
-    IRQ8_PRIORITY = 0U;
-    NVIC_CLEAR_PENDING = 1U << 8;
-    NVIC_ENABLE = 1U << 8;
-    TIMER0_CTRL = 9U; /* Internal clock, interrupt enabled, counter enabled. */
-    return true;
+    return status;
 }
 
 uint32_t mps2_safety_timer_now_ms(void)
 {
     const uint32_t delta = previous_count - TIMER1_VALUE;
-    return elapsed_ms + delta / CLOCKS_PER_MS + (remainder + delta % CLOCKS_PER_MS) / CLOCKS_PER_MS;
+    return elapsed_ms + (delta / CLOCKS_PER_MS) +
+           ((remainder + (delta % CLOCKS_PER_MS)) / CLOCKS_PER_MS);
 }
 
 void Timer0_Handler(void)

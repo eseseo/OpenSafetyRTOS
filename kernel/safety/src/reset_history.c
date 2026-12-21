@@ -48,6 +48,10 @@ safety_ss_level_t safety_boot_check_reset_cause(volatile safety_reset_history_t 
         {
             level = SAFETY_SS_LEVEL2_CONTROLLED_STOP;
         }
+        else
+        {
+            /* Keep the default emergency reset at or above the limit. */
+        }
     }
     return level;
 }

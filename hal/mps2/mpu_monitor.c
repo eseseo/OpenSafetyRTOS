@@ -12,7 +12,7 @@
 #define FIRST_STATIC 4U
 #define STATIC_COUNT 4U
 #define PENDSV_ACTIVE (MPU_REG(0xE000ED24UL) & (1UL << 10U))
-#define TASK_LIMIT configPROTECTED_KERNEL_OBJECT_POOL_SIZE
+#define TASK_LIMIT ((uint32_t)configPROTECTED_KERNEL_OBJECT_POOL_SIZE)
 #define STOP_LIMIT 3U
 
 typedef struct
@@ -22,7 +22,9 @@ typedef struct
 } region_t;
 
 SAFETY_STATIC_ASSERT(portSTACK_REGION == 3U, an386_stack_slot);
-SAFETY_STATIC_ASSERT(portTOTAL_NUM_REGIONS_IN_TCB == 4U, an386_task_slots);
+#if portTOTAL_NUM_REGIONS_IN_TCB != 4U
+#error "AN386 requires exactly four task MPU slots"
+#endif
 
 /* Pinned single-core ARM_CM4_MPU port. Read the scheduler identity only.
  * All map pointers used by IRQ8 come from the sealed registration table. */
@@ -30,6 +32,7 @@ extern TaskHandle_t volatile pxCurrentTCB;
 
 typedef struct
 {
+    const void *storage;
     TaskHandle_t handle;
     uintptr_t stack;
     uintptr_t end;
@@ -44,7 +47,8 @@ static struct
     task_map_t tasks[TASK_LIMIT];
     uint32_t count;
 } expected;
-static bool deferred;
+static TaskHandle_t created[TASK_LIMIT];
+static uint32_t created_count;
 static uint32_t expected_crc;
 static bool initialized;
 static volatile struct
@@ -55,50 +59,79 @@ static volatile struct
     TaskHandle_t task;
 } faults[FIRST_STATIC + STATIC_COUNT];
 
-bool mps2_mpu_register_task(StaticTask_t *tcb, StackType_t *stack,
-                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions)
+/* Wrapper v2 returns object indices to applications. Retain kernel handles
+ * from traceTASK_CREATE, including idle, without casting StaticTask_t. */
+void mps2_task_created(TaskHandle_t task)
 {
-    if (initialized || tcb == NULL || stack == NULL || depth == 0U ||
-        expected.count >= TASK_LIMIT || depth > (UINTPTR_MAX - (uintptr_t)stack) / sizeof(*stack))
+    if (initialized || (task == NULL) || (created_count >= TASK_LIMIT))
     {
-        return false;
+        osr_boot_test_fail();
     }
-    const uintptr_t start = (uintptr_t)stack;
-    const uintptr_t end = start + depth * sizeof(*stack);
+    created[created_count] = task;
+    created_count++;
+}
+
+static bool available(const void *storage, uintptr_t start, uintptr_t end)
+{
+    bool valid = true;
     for (uint32_t i = 0U; i < expected.count; i++)
     {
         const task_map_t *other = &expected.tasks[i];
-        if (other->handle == (TaskHandle_t)tcb || (start < other->end && end > other->stack))
+        if ((other->storage == storage) || ((start < other->end) && (end > other->stack)))
         {
-            return false;
+            valid = false;
+            break;
         }
     }
-    /* Derive the policy from the creation descriptor, never from live RBAR. */
-    static xMPU_SETTINGS scratch;
-    vPortStoreTaskMPUSettings(&scratch, regions, stack, depth);
-    task_map_t *map = &expected.tasks[expected.count++];
-    map->handle = (TaskHandle_t)tcb;
-    map->stack = start;
-    map->end = end;
-    for (uint32_t i = 0U; i < FIRST_STATIC; i++)
+    return valid;
+}
+
+bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
+                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions)
+{
+    bool registered = false;
+    if (!initialized && (tcb != NULL) && (stack != NULL) && (depth != 0U) &&
+        (expected.count < TASK_LIMIT))
     {
-        map->saved[i] = scratch.xRegion[i];
+        const uintptr_t start = (uintptr_t)stack;
+        if (depth <= ((UINTPTR_MAX - start) / sizeof(*stack)))
+        {
+            const uintptr_t end = start + (depth * sizeof(*stack));
+            if (available(tcb, start, end))
+            {
+                /* Derive policy from the descriptor, never from live RBAR. */
+                static xMPU_SETTINGS scratch;
+                vPortStoreTaskMPUSettings(&scratch, regions, stack, depth);
+                task_map_t *map = &expected.tasks[expected.count];
+                map->storage = tcb;
+                map->stack = start;
+                map->end = end;
+                for (uint32_t i = 0U; i < FIRST_STATIC; i++)
+                {
+                    map->saved[i] = scratch.xRegion[i];
+                }
+                expected.count++;
+                registered = true;
+            }
+        }
     }
-    return true;
+    return registered;
 }
 
 static bool saved_map_valid(const task_map_t *map)
 {
+    bool valid = true;
     for (uint32_t i = 0U; i < FIRST_STATIC; i++)
     {
         const volatile xMPU_REGION_REGISTERS *slot = &map->settings->xRegion[i];
-        if (slot->ulRegionBaseAddress != map->saved[i].ulRegionBaseAddress ||
-            slot->ulRegionAttribute != map->saved[i].ulRegionAttribute)
+        if ((slot->ulRegionBaseAddress != map->saved[i].ulRegionBaseAddress) ||
+            (slot->ulRegionAttribute != map->saved[i].ulRegionAttribute))
         {
-            return false;
+            valid = false;
+            break;
         }
     }
-    return true;
+    return valid;
 }
 
 static const task_map_t *active_map(void)
@@ -113,13 +146,14 @@ static const task_map_t *active_map(void)
         /* Check dormant tasks too, before their saved permissions are reused. */
         if (!saved_map_valid(map))
         {
-            return NULL;
+            match = NULL;
+            break;
         }
         if (map->handle == active)
         {
             const uintptr_t syscall = (uintptr_t)map->settings->xSystemCallStackInfo.ulSystemCallStackBuffer;
-            const uintptr_t limit = syscall + configSYSTEM_CALL_STACK_SIZE * sizeof(uint32_t);
-            if ((psp >= map->stack && psp < map->end) || (psp >= syscall && psp < limit))
+            const uintptr_t limit = syscall + (configSYSTEM_CALL_STACK_SIZE * sizeof(uint32_t));
+            if (((psp >= map->stack) && (psp < map->end)) || ((psp >= syscall) && (psp < limit)))
             {
                 match = map;
             }
@@ -154,72 +188,83 @@ static region_t read_selected(void)
     return region;
 }
 
-bool mps2_mpu_monitor_init(void)
+static bool bind_task(task_map_t *map)
 {
-    if (initialized || ((TYPE_REG >> 8U) & 0xffU) != 8U || (CTRL_REG & 1U) == 0U)
+    bool valid = false;
+    for (uint32_t i = 0U; i < created_count; i++)
     {
-        return false;
-    }
-    if (expected.count == 0U)
-    {
-        return false;
-    }
-    for (uint32_t i = 0U; i < expected.count; i++)
-    {
-        task_map_t *map = &expected.tasks[i];
-        map->settings = xTaskGetMPUSettings(map->handle);
-        if (!saved_map_valid(map))
+        if (map->storage == created[i])
         {
-            return false;
+            map->handle = created[i];
+            map->settings = xTaskGetMPUSettings(map->handle);
+            valid = saved_map_valid(map);
+            break;
         }
     }
-    const uint32_t saved = SELECT_REG;
-    expected.ctrl = CTRL_REG;
-    for (uint32_t i = 0U; i < STATIC_COUNT; i++)
+    return valid;
+}
+
+#ifdef OSR_TEST_SAVED_MPU
+bool mps2_corrupt_saved_stack(const StaticTask_t *storage)
+{
+    bool changed = false;
+    for (uint32_t i = 0U; i < expected.count; i++)
     {
-        SELECT_REG = FIRST_STATIC + i;
-        expected.regions[i] = read_selected();
+        const task_map_t *map = &expected.tasks[i];
+        if ((map->storage == storage) && (map->handle != pxCurrentTCB))
+        {
+            xMPU_SETTINGS *settings = xTaskGetMPUSettings(map->handle);
+            settings->xRegion[0].ulRegionAttribute ^= portMPU_REGION_EXECUTE_NEVER;
+            changed = !saved_map_valid(map);
+            break;
+        }
     }
-    SELECT_REG = saved;
-    expected_crc = map_crc();
-    initialized = true;
-    return true;
+    return changed;
+}
+#endif
+
+bool mps2_mpu_monitor_init(void)
+{
+    bool valid = !initialized && (((TYPE_REG >> 8U) & 0xffU) == 8U) &&
+                 ((CTRL_REG & 1U) != 0U) && (expected.count != 0U) &&
+                 (expected.count == created_count) && (created_count <= TASK_LIMIT);
+    if (valid)
+    {
+        for (uint32_t i = 0U; i < expected.count; i++)
+        {
+            if (!bind_task(&expected.tasks[i]))
+            {
+                valid = false;
+                break;
+            }
+        }
+    }
+    if (valid)
+    {
+        const uint32_t saved = SELECT_REG;
+        expected.ctrl = CTRL_REG;
+        for (uint32_t i = 0U; i < STATIC_COUNT; i++)
+        {
+            SELECT_REG = FIRST_STATIC + i;
+            expected.regions[i] = read_selected();
+        }
+        SELECT_REG = saved;
+        expected_crc = map_crc();
+        initialized = true;
+    }
+    return valid;
 }
 
 uint32_t mps2_mpu_fault_count(uint32_t region)
 {
-    return region < FIRST_STATIC + STATIC_COUNT ? faults[region].count : 0U;
+    return (region < (FIRST_STATIC + STATIC_COUNT)) ? faults[region].count : 0U;
 }
 
-safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
+static safety_status_t check_regions(safety_ss_t *state, uint32_t now_ms, const task_map_t *task)
 {
-    if (!initialized || expected_crc != map_crc())
-    {
-        (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
-        return SAFETY_ERR_STATE;
-    }
-    /* PendSV updates pxCurrentTCB, MPU_CTRL and PSP in distinct instructions.
-     * Never repair a transient map with the previous task's permissions. */
-    if (PENDSV_ACTIVE != 0U)
-    {
-        if (deferred)
-        {
-            (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
-            return SAFETY_ERR_STATE;
-        }
-        deferred = true;
-        return SAFETY_ERR_MPU_TRANSITION;
-    }
-    deferred = false;
-    const task_map_t *task = active_map();
-    if (CTRL_REG != expected.ctrl || task == NULL)
-    {
-        (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
-        return SAFETY_ERR_STATE;
-    }
     const uint32_t saved = SELECT_REG;
     safety_ss_level_t requested = SAFETY_SS_LEVEL0_NORMAL;
-    for (uint32_t i = 0U; i < FIRST_STATIC + STATIC_COUNT; i++)
+    for (uint32_t i = 0U; i < (FIRST_STATIC + STATIC_COUNT); i++)
     {
         SELECT_REG = i;
         const region_t actual = read_selected();
@@ -227,7 +272,7 @@ safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
         if (i < FIRST_STATIC)
         {
             /* FreeRTOS stores stack first, then configurable slots 0..2. */
-            const xMPU_REGION_REGISTERS *slot = &task->saved[i == portSTACK_REGION ? 0U : i + 1U];
+            const xMPU_REGION_REGISTERS *slot = &task->saved[(i == portSTACK_REGION) ? 0U : (i + 1U)];
             target.base = slot->ulRegionBaseAddress & BASE_MASK;
             target.attr = slot->ulRegionAttribute;
         }
@@ -235,7 +280,7 @@ safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
         {
             target = expected.regions[i - FIRST_STATIC];
         }
-        if (actual.base == target.base && actual.attr == target.attr)
+        if ((actual.base == target.base) && (actual.attr == target.attr))
         {
             continue;
         }
@@ -254,7 +299,7 @@ safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
         osr_mpu_after_write(i);
 #endif
         const region_t restored = read_selected();
-        if (restored.base != target.base || restored.attr != target.attr)
+        if ((restored.base != target.base) || (restored.attr != target.attr))
         {
             requested = SAFETY_SS_LEVEL3_EMERGENCY_RESET;
             break;
@@ -267,15 +312,58 @@ safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
         {
             requested = SAFETY_SS_LEVEL1_DEGRADED;
         }
+        else
+        {
+            /* Keep the higher level requested by an earlier slot. */
+        }
     }
     SELECT_REG = saved;
-    if (requested == SAFETY_SS_LEVEL0_NORMAL)
+    safety_status_t status = SAFETY_OK;
+    if (requested != SAFETY_SS_LEVEL0_NORMAL)
     {
-        return SAFETY_OK;
+        if (requested > safety_ss_get_level(state))
+        {
+            (void)safety_ss_enter(state, requested);
+        }
+        status = (requested == SAFETY_SS_LEVEL3_EMERGENCY_RESET) ?
+            SAFETY_ERR_STATE : SAFETY_ERR_INTEGRITY;
     }
-    if (requested > safety_ss_get_level(state))
+    return status;
+}
+
+safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
+{
+    static bool deferred;
+    safety_status_t status = SAFETY_ERR_STATE;
+    if (!initialized || (expected_crc != map_crc()))
     {
-        (void)safety_ss_enter(state, requested);
+        (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
     }
-    return requested == SAFETY_SS_LEVEL3_EMERGENCY_RESET ? SAFETY_ERR_STATE : SAFETY_ERR_INTEGRITY;
+    else if (PENDSV_ACTIVE != 0U)
+    {
+        /* Never repair an intermediate map during a PendSV switch. */
+        if (deferred)
+        {
+            (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
+        }
+        else
+        {
+            deferred = true;
+            status = SAFETY_ERR_MPU_TRANSITION;
+        }
+    }
+    else
+    {
+        deferred = false;
+        const task_map_t *task = active_map();
+        if ((CTRL_REG != expected.ctrl) || (task == NULL))
+        {
+            (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
+        }
+        else
+        {
+            status = check_regions(state, now_ms, task);
+        }
+    }
+    return status;
 }

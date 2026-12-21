@@ -25,16 +25,16 @@ bool mps2_output_enabled(void)
 bool mps2_watchdog_start(uint32_t reset_timeout_ms)
 {
     bool armed = false;
-    if ((reset_timeout_ms > 0U) && (reset_timeout_ms <= UINT32_MAX / HALF_MS_CLOCKS) &&
+    if ((reset_timeout_ms > 0U) && (reset_timeout_ms <= (UINT32_MAX / HALF_MS_CLOCKS)) &&
         (WDG_CTRL == 0U))
     {
-        const uint32_t load = reset_timeout_ms * HALF_MS_CLOCKS - 1U;
+        const uint32_t load = (reset_timeout_ms * HALF_MS_CLOCKS) - 1U;
         WDG_LOCK = WDG_UNLOCK;
         WDG_LOAD = load;
         WDG_CTRL = 3U; /* First timeout raises NMI, second requests reset. */
         WDG_LOCK = 1U;
         __asm__ volatile("dsb" ::: "memory");
-        armed = WDG_CTRL == 3U && WDG_LOAD == load && WDG_LOCK == 1U;
+        armed = (WDG_CTRL == 3U) && (WDG_LOAD == load) && (WDG_LOCK == 1U);
     }
     return armed;
 }

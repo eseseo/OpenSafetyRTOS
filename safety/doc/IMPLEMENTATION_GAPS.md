@@ -82,8 +82,9 @@ release.
 
 The initial Cppcheck 2.20.0 scan found **183 MISRA C:2012 diagnostics and
 4 other style diagnostics** in project code. Included FreeRTOS style diagnostics are reported separately
-in XML (418 locally and 414 on Ubuntu in the initial runs). These are
-untriaged findings. For example, rule 17.3 reports include compiler intrinsics
+in XML (418 locally and 414 on Ubuntu in the initial runs). The [disposition register](MISRA_DEVIATIONS.md) tracks all 187 original
+findings and two additional diagnostics. After 92 fixes, 95 MISRA and two
+callback diagnostics remain. All deviation requests await review. For example, rule 17.3 reports include compiler intrinsics
 and inline assembly that need manual review against the target compiler.
 
 The [checker](../../tools/qa/check.py) scans C sources under kernel/safety/src,
@@ -99,7 +100,7 @@ FreeRTOS compilation is excluded from the project warning-as-error policy.
 - Normal mode compares file, diagnostic ID, trimmed source line and occurrence
   count with [findings.txt](../../tools/qa/findings.txt). Any difference exits
   with code 1. Identical lines within a file are indistinguishable. Review the
-  diff and delete resolved entries in the same change as the fix. Do not
+  diff and delete resolved entries and update dispositions.csv in the same change as the fix. Do not
   refresh the list automatically. The list grants no deviations.
 - Strict mode also exits with code 1 for any remaining project finding.
   Keep the XML, findings and summary from build-qemu/qa locally or download
@@ -118,8 +119,8 @@ does not establish MISRA compliance or ASIL-D readiness.
 
 ## Verification baseline
 
-Host CTest passed 12 executables. Nineteen AN386 tests cover boot, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 872/875 lines,
-408/410 branches and 129/129 MC/DC conditions across the compiled kernel and
+Host CTest passed 12 executables. Twenty AN386 tests cover boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 962/965 lines,
+416/418 branches and 131/131 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification

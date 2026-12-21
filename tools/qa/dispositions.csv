@@ -1,0 +1,190 @@
+id,origin_85520c3,rule,case,basis,active_finding
+Q001,kernel/safety/src/brownout.c:49:22,misra-c2012-10.4,FIX,explicit type,-
+Q002,kernel/safety/src/brownout.c:75:68,misra-c2012-12.1,FIX,grouping,-
+Q003,kernel/safety/src/brownout.c:45:9,misra-c2012-15.5,FIX,single exit,-
+Q004,kernel/safety/src/brownout.c:52:9,misra-c2012-15.5,FIX,single exit,-
+Q005,kernel/safety/src/brownout.c:59:9,misra-c2012-15.5,FIX,single exit,-
+Q006,kernel/safety/src/brownout.c:66:13,misra-c2012-15.5,FIX,single exit,-
+Q007,kernel/safety/src/brownout.c:72:17,misra-c2012-15.5,FIX,single exit,-
+Q008,kernel/safety/src/brownout.c:77:17,misra-c2012-15.5,FIX,single exit,-
+Q009,kernel/safety/src/brownout.c:23:9,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/brownout.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_SEQ_CST);
+Q010,kernel/safety/src/brownout.c:31:9,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/brownout.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_RELEASE);
+Q011,kernel/safety/src/brownout.c:34:5,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/brownout.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_SEQ_CST);
+Q012,kernel/safety/src/brownout.c:83:5,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/brownout.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_SEQ_CST);
+Q013,kernel/safety/include/safety/safety_types.h:45:0,misra-c2012-20.10,FIX,no token paste,-
+Q014,kernel/safety/src/channel_monitor.c:4:34,constParameterCallback,QA1,safety_mailbox_ops_t,kernel/safety/src/channel_monitor.c | constParameterCallback | static uint32_t current_ms(void *ctx)
+Q015,kernel/safety/src/channel_monitor.c:10:33,constParameterCallback,QA1,safety_mailbox_ops_t,"kernel/safety/src/channel_monitor.c | constParameterCallback | static bool check_payload(void *ctx, const uint8_t *data, uint32_t len, uint32_t schema)"
+Q016,kernel/safety/src/channel_monitor.c:6:45,misra-c2012-11.5,D03,safety_channel_init,kernel/safety/src/channel_monitor.c | misra-c2012-11.5 | const safety_channel_monitor_t *monitor = ctx;
+Q017,kernel/safety/src/channel_monitor.c:12:45,misra-c2012-11.5,D03,safety_channel_init,kernel/safety/src/channel_monitor.c | misra-c2012-11.5 | const safety_channel_monitor_t *monitor = ctx;
+Q018,kernel/safety/src/channel_monitor.c:22:39,misra-c2012-11.5,D03,safety_channel_init,kernel/safety/src/channel_monitor.c | misra-c2012-11.5 | safety_channel_monitor_t *monitor = ctx;
+Q019,kernel/safety/src/channel_monitor.c:15:9,misra-c2012-15.5,FIX,single exit,-
+Q020,kernel/safety/src/channel_monitor.c:87:9,misra-c2012-15.5,FIX,single exit,-
+Q021,kernel/safety/src/channel_monitor.c:106:9,misra-c2012-15.5,FIX,single exit,-
+Q022,kernel/safety/src/channel_monitor.c:130:9,misra-c2012-15.5,FIX,single exit,-
+Q023,kernel/safety/src/channel_monitor.c:68:13,misra-c2012-15.7,FIX,final else,-
+Q024,kernel/safety/src/clock_monitor.c:32:54,misra-c2012-12.1,FIX,grouping,-
+Q025,kernel/safety/src/clock_monitor.c:32:76,misra-c2012-12.1,FIX,grouping,-
+Q026,kernel/safety/src/clock_monitor.c:34:79,misra-c2012-12.1,FIX,grouping,-
+Q027,kernel/safety/src/clock_monitor.c:45:94,misra-c2012-12.1,FIX,grouping,-
+Q028,kernel/safety/src/clock_monitor.c:9:9,misra-c2012-15.5,FIX,single exit,-
+Q029,kernel/safety/src/clock_monitor.c:23:9,misra-c2012-15.5,FIX,single exit,-
+Q030,kernel/safety/src/clock_monitor.c:39:9,misra-c2012-15.5,FIX,single exit,-
+Q031,kernel/safety/src/crc32.c:13:23,misra-c2012-8.9,FIX,block scope,-
+Q032,kernel/safety/src/ivt_monitor.c:12:29,misra-c2012-11.4,D02,VTOR,kernel/safety/src/ivt_monitor.c | misra-c2012-11.4 | if ((active_vtor == (uintptr_t)expected_table) &&
+Q033,kernel/safety/src/mailbox.c:82:14,variableScope,FIX,block scope,-
+Q034,kernel/safety/src/mailbox.c:83:14,variableScope,FIX,block scope,-
+Q035,kernel/safety/src/mailbox.c:32:9,misra-c2012-15.5,FIX,single exit,-
+Q036,kernel/safety/src/mailbox.c:35:5,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/mailbox.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_SEQ_CST);
+Q037,kernel/safety/src/mailbox.c:45:5,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/mailbox.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_RELEASE);
+Q038,kernel/safety/src/mailbox.c:59:5,misra-c2012-17.3,FP1,compiler builtin,kernel/safety/src/mailbox.c | misra-c2012-17.3 | __atomic_thread_fence(__ATOMIC_ACQUIRE);
+Q039,kernel/safety/src/reset_history.c:50:9,misra-c2012-15.7,FIX,final else,-
+Q040,kernel/safety/src/watchdog.c:79:9,misra-c2012-15.5,FIX,single exit,-
+Q041,arch/arm-cortex-m/src/fault_handlers.c:65:0,misra-c2012-11.4,D01,MMIO,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-11.4 | #define SCB_CFSR   (*(volatile uint32_t *)0xE000ED28UL)
+Q042,arch/arm-cortex-m/src/fault_handlers.c:66:0,misra-c2012-11.4,D01,MMIO,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-11.4 | #define SCB_HFSR   (*(volatile uint32_t *)0xE000ED2CUL)
+Q043,arch/arm-cortex-m/src/fault_handlers.c:67:0,misra-c2012-11.4,D01,MMIO,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-11.4 | #define SCB_MMFAR  (*(volatile uint32_t *)0xE000ED34UL)
+Q044,arch/arm-cortex-m/src/fault_handlers.c:68:0,misra-c2012-11.4,D01,MMIO,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-11.4 | #define SCB_BFAR   (*(volatile uint32_t *)0xE000ED38UL)
+Q045,arch/arm-cortex-m/src/fault_handlers.c:98:5,misra-c2012-17.3,FP1,inline assembly,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-17.3 | __asm volatile(
+Q046,arch/arm-cortex-m/src/mpu.c:383:31,misra-c2012-8.9,FIX,block scope,-
+Q047,arch/arm-cortex-m/src/mpu.c:79:57,misra-c2012-10.7,FIX,typed shift count,-
+Q048,arch/arm-cortex-m/src/mpu.c:338:0,misra-c2012-11.4,D01,MMIO,arch/arm-cortex-m/src/mpu.c | misra-c2012-11.4 | #define MPU_REGS  ((mpu_regs_t *)0xE000ED90UL)
+Q049,arch/arm-cortex-m/src/mpu.c:379:5,misra-c2012-17.3,FP1,inline assembly,"arch/arm-cortex-m/src/mpu.c | misra-c2012-17.3 | __asm volatile(""dsb 0xF"" ::: ""memory"");"
+Q050,arch/arm-cortex-m/src/mpu.c:380:5,misra-c2012-17.3,FP1,inline assembly,"arch/arm-cortex-m/src/mpu.c | misra-c2012-17.3 | __asm volatile(""isb 0xF"" ::: ""memory"");"
+Q051,hal/mps2/mpu_monitor.c:47:13,misra-c2012-8.9,FIX,block scope,-
+Q052,hal/mps2/mpu_monitor.c:62:24,misra-c2012-10.4,FIX,explicit type,-
+Q053,hal/mps2/mpu_monitor.c:71:30,misra-c2012-11.2,FIX,creation hook,-
+Q054,hal/mps2/mpu_monitor.c:80:17,misra-c2012-11.2,FIX,creation hook,-
+Q055,hal/mps2/mpu_monitor.c:80:19,misra-c2012-11.2,FIX,creation hook,-
+Q056,hal/mps2/mpu_monitor.c:71:30,misra-c2012-11.3,FIX,creation hook,-
+Q057,hal/mps2/mpu_monitor.c:80:19,misra-c2012-11.3,FIX,creation hook,-
+Q058,hal/mps2/mpu_monitor.c:62:64,misra-c2012-11.4,FIX,reuse start,-
+Q059,hal/mps2/mpu_monitor.c:66:29,misra-c2012-11.4,D02,stack,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t start = (uintptr_t)stack;
+Q060,hal/mps2/mpu_monitor.c:120:39,misra-c2012-11.4,D02,stack,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t syscall = (uintptr_t)map->settings->xSystemCallStackInfo.ulSystemCallStackBuffer;
+Q061,hal/mps2/mpu_monitor.c:9:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define BASE_REG MPU_REG(0xE000ED9CUL)
+Q062,hal/mps2/mpu_monitor.c:10:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define ATTR_REG MPU_REG(0xE000EDA0UL)
+Q063,hal/mps2/mpu_monitor.c:6:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define TYPE_REG MPU_REG(0xE000ED90UL)
+Q064,hal/mps2/mpu_monitor.c:7:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define CTRL_REG MPU_REG(0xE000ED94UL)
+Q065,hal/mps2/mpu_monitor.c:8:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define SELECT_REG MPU_REG(0xE000ED98UL)
+Q066,hal/mps2/mpu_monitor.c:14:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define PENDSV_ACTIVE (MPU_REG(0xE000ED24UL) & (1UL << 10U))
+Q067,hal/mps2/mpu_monitor.c:61:21,misra-c2012-12.1,FIX,grouping,-
+Q068,hal/mps2/mpu_monitor.c:61:36,misra-c2012-12.1,FIX,grouping,-
+Q069,hal/mps2/mpu_monitor.c:61:53,misra-c2012-12.1,FIX,grouping,-
+Q070,hal/mps2/mpu_monitor.c:61:68,misra-c2012-12.1,FIX,grouping,-
+Q071,hal/mps2/mpu_monitor.c:62:38,misra-c2012-12.1,FIX,grouping,-
+Q072,hal/mps2/mpu_monitor.c:67:33,misra-c2012-12.1,FIX,grouping,-
+Q073,hal/mps2/mpu_monitor.c:71:71,misra-c2012-12.1,FIX,grouping,-
+Q074,hal/mps2/mpu_monitor.c:95:76,misra-c2012-12.1,FIX,grouping,-
+Q075,hal/mps2/mpu_monitor.c:121:45,misra-c2012-12.1,FIX,grouping,-
+Q076,hal/mps2/mpu_monitor.c:122:36,misra-c2012-12.1,FIX,grouping,-
+Q077,hal/mps2/mpu_monitor.c:122:74,misra-c2012-12.1,FIX,grouping,-
+Q078,hal/mps2/mpu_monitor.c:191:19,misra-c2012-12.1,FIX,grouping,-
+Q079,hal/mps2/mpu_monitor.c:191:49,misra-c2012-12.1,FIX,grouping,-
+Q080,hal/mps2/mpu_monitor.c:196:22,misra-c2012-12.1,FIX,grouping,-
+Q081,hal/mps2/mpu_monitor.c:215:35,misra-c2012-12.1,FIX,grouping,-
+Q082,hal/mps2/mpu_monitor.c:222:29,misra-c2012-12.1,FIX,grouping,-
+Q083,hal/mps2/mpu_monitor.c:230:89,misra-c2012-12.1,FIX,grouping,-
+Q084,hal/mps2/mpu_monitor.c:238:40,misra-c2012-12.1,FIX,grouping,-
+Q085,hal/mps2/mpu_monitor.c:257:42,misra-c2012-12.1,FIX,grouping,-
+Q086,hal/mps2/mpu_monitor.c:280:58,misra-c2012-12.1,FIX,grouping,-
+Q087,hal/mps2/mpu_monitor.c:79:21,misra-c2012-13.3,FIX,separate increment,-
+Q088,hal/mps2/mpu_monitor.c:64:9,misra-c2012-15.5,FIX,single exit,-
+Q089,hal/mps2/mpu_monitor.c:73:13,misra-c2012-15.5,FIX,single exit,-
+Q090,hal/mps2/mpu_monitor.c:98:13,misra-c2012-15.5,FIX,single exit,-
+Q091,hal/mps2/mpu_monitor.c:116:13,misra-c2012-15.5,FIX,single exit,-
+Q092,hal/mps2/mpu_monitor.c:161:9,misra-c2012-15.5,FIX,single exit,-
+Q093,hal/mps2/mpu_monitor.c:165:9,misra-c2012-15.5,FIX,single exit,-
+Q094,hal/mps2/mpu_monitor.c:173:13,misra-c2012-15.5,FIX,single exit,-
+Q095,hal/mps2/mpu_monitor.c:199:9,misra-c2012-15.5,FIX,single exit,-
+Q096,hal/mps2/mpu_monitor.c:208:13,misra-c2012-15.5,FIX,single exit,-
+Q097,hal/mps2/mpu_monitor.c:211:9,misra-c2012-15.5,FIX,single exit,-
+Q098,hal/mps2/mpu_monitor.c:218:9,misra-c2012-15.5,FIX,single exit,-
+Q099,hal/mps2/mpu_monitor.c:274:9,misra-c2012-15.5,FIX,single exit,-
+Q100,hal/mps2/mpu_monitor.c:269:9,misra-c2012-15.7,FIX,final else,-
+Q101,hal/mps2/mpu_monitor.c:107:5,misra-c2012-17.3,FP1,inline assembly,"hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile(""mrs %0, psp"" : ""=r""(psp));"
+Q102,hal/mps2/mpu_monitor.c:252:9,misra-c2012-17.3,FP1,inline assembly,"hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile(""dsb\n\tisb"" ::: ""memory"");"
+Q103,hal/mps2/safety_io.c:5:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_io.c | misra-c2012-11.4 | #define FPGA_LED REGISTER(0x40028000UL)
+Q104,hal/mps2/safety_io.c:7:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_CTRL REGISTER(0x40008008UL)
+Q105,hal/mps2/safety_io.c:10:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_LOCK REGISTER(0x40008C00UL)
+Q106,hal/mps2/safety_io.c:6:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_LOAD REGISTER(0x40008000UL)
+Q107,hal/mps2/safety_io.c:8:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_CLEAR REGISTER(0x4000800CUL)
+Q108,hal/mps2/safety_io.c:9:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_RAW_STATUS REGISTER(0x40008010UL)
+Q109,hal/mps2/safety_io.c:28:54,misra-c2012-12.1,FIX,grouping,-
+Q110,hal/mps2/safety_io.c:31:65,misra-c2012-12.1,FIX,grouping,-
+Q111,hal/mps2/safety_io.c:37:32,misra-c2012-12.1,FIX,grouping,-
+Q112,hal/mps2/safety_io.c:17:5,misra-c2012-17.3,FP1,inline assembly,"hal/mps2/safety_io.c | misra-c2012-17.3 | __asm__ volatile(""dsb"" ::: ""memory"");"
+Q113,hal/mps2/safety_io.c:36:9,misra-c2012-17.3,FP1,inline assembly,"hal/mps2/safety_io.c | misra-c2012-17.3 | __asm__ volatile(""dsb"" ::: ""memory"");"
+Q114,hal/mps2/safety_io.c:48:5,misra-c2012-17.3,FP1,inline assembly,"hal/mps2/safety_io.c | misra-c2012-17.3 | __asm__ volatile(""dsb"" ::: ""memory"");"
+Q115,hal/mps2/safety_timer.c:8:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define TIMER0_CTRL   REG32(0x40000000UL)
+Q116,hal/mps2/safety_timer.c:11:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define TIMER1_CTRL   REG32(0x40001000UL)
+Q117,hal/mps2/safety_timer.c:13:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define TIMER1_RELOAD REG32(0x40001008UL)
+Q118,hal/mps2/safety_timer.c:12:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define TIMER1_VALUE  REG32(0x40001004UL)
+Q119,hal/mps2/safety_timer.c:9:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define TIMER0_RELOAD REG32(0x40000008UL)
+Q120,hal/mps2/safety_timer.c:10:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define TIMER0_INT    REG32(0x4000000CUL)
+Q121,hal/mps2/safety_timer.c:14:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define IRQ8_PRIORITY (*(volatile uint8_t *)0xE000E408UL)
+Q122,hal/mps2/safety_timer.c:16:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define NVIC_CLEAR_PENDING REG32(0xE000E280UL)
+Q123,hal/mps2/safety_timer.c:15:0,misra-c2012-11.4,D01,MMIO,hal/mps2/safety_timer.c | misra-c2012-11.4 | #define NVIC_ENABLE   REG32(0xE000E100UL)
+Q124,hal/mps2/safety_timer.c:28:27,misra-c2012-12.1,FIX,grouping,-
+Q125,hal/mps2/safety_timer.c:28:44,misra-c2012-12.1,FIX,grouping,-
+Q126,hal/mps2/safety_timer.c:28:64,misra-c2012-12.1,FIX,grouping,-
+Q127,hal/mps2/safety_timer.c:28:83,misra-c2012-12.1,FIX,grouping,-
+Q128,hal/mps2/safety_timer.c:29:19,misra-c2012-12.1,FIX,grouping,-
+Q129,hal/mps2/safety_timer.c:52:23,misra-c2012-12.1,FIX,grouping,-
+Q130,hal/mps2/safety_timer.c:52:60,misra-c2012-12.1,FIX,grouping,-
+Q131,hal/mps2/safety_timer.c:43:29,misra-c2012-12.2,FIX,IRQ mask,-
+Q132,hal/mps2/safety_timer.c:44:22,misra-c2012-12.2,FIX,IRQ mask,-
+Q133,hal/mps2/safety_timer.c:31:9,misra-c2012-15.5,FIX,single exit,-
+Q134,hal/mps2/safety_timer.c:77:5,misra-c2012-17.3,FP1,inline assembly,"hal/mps2/safety_timer.c | misra-c2012-17.3 | __asm__ volatile(""dsb"" ::: ""memory"");"
+Q135,kernel/safety/include/safety/clock_monitor.h:13:1,misra-c2012-2.3,FIX,compile-time check,-
+Q136,kernel/safety/include/safety/clock_monitor.h:14:1,misra-c2012-2.3,FIX,compile-time check,-
+Q137,kernel/safety/include/safety/watchdog.h:44:1,misra-c2012-2.3,FIX,compile-time check,-
+Q138,kernel/safety/include/safety/watchdog.h:46:1,misra-c2012-2.3,FIX,compile-time check,-
+Q139,hal/mps2/mpu_monitor.c:24:1,misra-c2012-2.3,FIX,compile-time check,-
+Q140,hal/mps2/mpu_monitor.c:25:1,misra-c2012-2.3,FIX,compile-time check,-
+Q141,kernel/safety/include/safety/brownout.h:10:0,misra-c2012-2.5,FP3,boot_test.c,kernel/safety/include/safety/brownout.h | misra-c2012-2.5 | #define SAFETY_BOD_EMPTY UINT32_MAX
+Q142,arch/arm-cortex-m/include/arch/mpu.h:40:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_RASR_B           (1UL << 16)
+Q143,arch/arm-cortex-m/include/arch/mpu.h:41:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_RASR_C           (1UL << 17)
+Q144,arch/arm-cortex-m/include/arch/mpu.h:42:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_RASR_S           (1UL << 18)
+Q145,arch/arm-cortex-m/include/arch/mpu.h:48:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_AP_PRIV_RW       (1UL) /* RW        / no access  */
+Q146,arch/arm-cortex-m/include/arch/mpu.h:49:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_AP_PRIV_RW_URO   (2UL) /* RW        / RO         */
+Q147,arch/arm-cortex-m/include/arch/mpu.h:50:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_AP_FULL_ACCESS   (3UL) /* RW        / RW         */
+Q148,arch/arm-cortex-m/include/arch/mpu.h:51:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_AP_PRIV_RO       (5UL) /* RO        / no access  */
+Q149,arch/arm-cortex-m/include/arch/mpu.h:52:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_AP_RO            (6UL) /* RO        / RO         */
+Q150,arch/arm-cortex-m/include/arch/mpu.h:58:0,misra-c2012-2.5,D04,test_mpu.c,arch/arm-cortex-m/include/arch/mpu.h | misra-c2012-2.5 | #define SAFETY_MPU_CTRL_PRIVDEFENA  (1UL << 2)
+Q151,tests/integration/qemu-cortex-m4/FreeRTOSConfig.h:5:0,misra-c2012-2.5,FP3,ARM_CM4_MPU/port.c,tests/integration/qemu-cortex-m4/FreeRTOSConfig.h | misra-c2012-2.5 | #define configCPU_CLOCK_HZ                       25000000UL
+Q152,tests/integration/qemu-cortex-m4/FreeRTOSConfig.h:6:0,misra-c2012-2.5,FP3,ARM_CM4_MPU/port.c,tests/integration/qemu-cortex-m4/FreeRTOSConfig.h | misra-c2012-2.5 | #define configTICK_RATE_HZ                       1000U
+Q153,tests/integration/qemu-cortex-m4/FreeRTOSConfig.h:26:0,misra-c2012-2.5,FIX,remove unused priority,-
+Q154,kernel/safety/src/brownout.c:16:6,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/brownout.c | misra-c2012-8.7 | void safety_bod_irq_handler(volatile safety_bod_pending_t *pending, uint32_t slot,"
+Q155,kernel/safety/src/brownout.c:38:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/brownout.c | misra-c2012-8.7 | safety_status_t safety_bod_recover(volatile safety_bod_pending_t *pending,"
+Q156,kernel/safety/src/channel_monitor.c:80:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/channel_monitor.c | misra-c2012-8.7 | safety_status_t safety_channel_open(safety_channel_monitor_t *monitor,"
+Q157,kernel/safety/src/channel_monitor.c:101:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/channel_monitor.c | misra-c2012-8.7 | safety_status_t safety_channel_send(const safety_channel_config_t *config,"
+Q158,kernel/safety/src/channel_monitor.c:125:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/channel_monitor.c | misra-c2012-8.7 | safety_status_t safety_channel_receive(safety_channel_monitor_t *monitor, uint32_t now_ms,"
+Q159,kernel/safety/src/clock_monitor.c:4:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/clock_monitor.c | misra-c2012-8.7 | safety_status_t safety_clock_monitor_init(safety_clock_monitor_t *clock,"
+Q160,kernel/safety/src/clock_monitor.c:17:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/clock_monitor.c | misra-c2012-8.7 | safety_status_t safety_clock_monitor_check(safety_clock_monitor_t *clock,"
+Q161,kernel/safety/src/dma_guard.c:23:17,misra-c2012-8.7,FP4,mpu_switch.c,"kernel/safety/src/dma_guard.c | misra-c2012-8.7 | safety_status_t safety_dma_request(safety_dma_window_t readable, safety_dma_window_t writable,"
+Q162,kernel/safety/src/ivt_monitor.c:5:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/ivt_monitor.c | misra-c2012-8.7 | safety_status_t safety_ivt_check(uintptr_t active_vtor, const uint8_t *expected_table,"
+Q163,kernel/safety/src/watchdog.c:9:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/watchdog.c | misra-c2012-8.7 | safety_status_t safety_wdg_init(safety_wdg_t *wdg,"
+Q164,kernel/safety/src/watchdog.c:30:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/watchdog.c | misra-c2012-8.7 | safety_status_t safety_wdg_checkpoint(safety_wdg_t *wdg,"
+Q165,kernel/safety/src/watchdog.c:75:17,misra-c2012-8.7,FP4,boot_test.c,"kernel/safety/src/watchdog.c | misra-c2012-8.7 | safety_status_t safety_wdg_cycle_end_at(safety_wdg_t *wdg, uint32_t elapsed_ms)"
+Q166,arch/arm-cortex-m/src/fault_handlers.c:17:17,misra-c2012-8.7,D05,test_fault.c,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-8.7 | safety_status_t safety_fault_init(safety_ss_t *ss)
+Q167,arch/arm-cortex-m/src/fault_handlers.c:54:30,misra-c2012-8.7,D05,test_fault.c,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-8.7 | const safety_fault_record_t *safety_fault_get_record(void)
+Q168,arch/arm-cortex-m/src/fault_handlers.c:73:6,misra-c2012-8.7,FIX,internal linkage,-
+Q169,arch/arm-cortex-m/src/fault_handlers.c:96:29,misra-c2012-8.7,D05,HardFault_Handler,arch/arm-cortex-m/src/fault_handlers.c | misra-c2012-8.7 | __attribute__((naked)) void HardFault_Handler(void)
+Q170,arch/arm-cortex-m/src/mpu.c:125:17,misra-c2012-8.7,D05,test_mpu.c,"arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | safety_status_t safety_mpu_region_make(uint32_t base, uint32_t size_bytes,"
+Q171,arch/arm-cortex-m/src/mpu.c:155:17,misra-c2012-8.7,D05,test_mpu.c,arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | safety_status_t safety_mpu_background_region(safety_mpu_region_cfg_t *out)
+Q172,arch/arm-cortex-m/src/mpu.c:174:17,misra-c2012-8.7,D05,test_mpu.c,arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | safety_status_t safety_mpu_shadow_build(
+Q173,arch/arm-cortex-m/src/mpu.c:265:17,misra-c2012-8.7,D05,test_mpu.c,"arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | safety_status_t safety_mpu_init(const safety_mpu_ops_t *ops,"
+Q174,arch/arm-cortex-m/src/mpu.c:297:17,misra-c2012-8.7,D05,test_mpu.c,"arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | safety_status_t safety_mpu_integrity_check(const safety_mpu_ops_t *ops,"
+Q175,arch/arm-cortex-m/src/mpu.c:388:25,misra-c2012-8.7,D05,safety_mpu_hw_ops,arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | const safety_mpu_ops_t *safety_mpu_hw_ops(void)
+Q176,hal/mps2/mpu_monitor.c:58:6,misra-c2012-8.7,FP4,boot_test.c,"hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,"
+Q177,hal/mps2/mpu_monitor.c:157:6,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_mpu_monitor_init(void)
+Q178,hal/mps2/mpu_monitor.c:189:10,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/mpu_monitor.c | misra-c2012-8.7 | uint32_t mps2_mpu_fault_count(uint32_t region)
+Q179,hal/mps2/mpu_monitor.c:194:17,misra-c2012-8.7,FP4,boot_test.c,"hal/mps2/mpu_monitor.c | misra-c2012-8.7 | safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)"
+Q180,hal/mps2/safety_io.c:14:6,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_io.c | misra-c2012-8.7 | void mps2_output_set_enabled(bool enabled)
+Q181,hal/mps2/safety_io.c:20:6,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_io.c | misra-c2012-8.7 | bool mps2_output_enabled(void)
+Q182,hal/mps2/safety_io.c:25:6,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_io.c | misra-c2012-8.7 | bool mps2_watchdog_start(uint32_t reset_timeout_ms)
+Q183,hal/mps2/safety_io.c:42:6,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_io.c | misra-c2012-8.7 | void mps2_watchdog_kick(void *ctx)
+Q184,hal/mps2/safety_io.c:51:6,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_io.c | misra-c2012-8.7 | bool mps2_watchdog_first_timeout(void)
+Q185,hal/mps2/safety_timer.c:25:6,misra-c2012-8.7,FP4,boot_test.c,"hal/mps2/safety_timer.c | misra-c2012-8.7 | bool mps2_safety_timer_start(uint32_t period_ms, void (*cycle)(uint32_t),"
+Q186,hal/mps2/safety_timer.c:49:10,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_timer.c | misra-c2012-8.7 | uint32_t mps2_safety_timer_now_ms(void)
+Q187,hal/mps2/safety_timer.c:55:6,misra-c2012-8.7,FP4,startup.S,hal/mps2/safety_timer.c | misra-c2012-8.7 | void Timer0_Handler(void)
+N001,-,misra-c2012-20.7,FP2,enumerator name,"kernel/safety/include/safety/safety_types.h | misra-c2012-20.7 | #define SAFETY_STATIC_ASSERT(cond, name) \"
+N002,-,misra-c2012-8.7,FP4,tasks.c traceTASK_CREATE,hal/mps2/mpu_monitor.c | misra-c2012-8.7 | void mps2_task_created(TaskHandle_t task)

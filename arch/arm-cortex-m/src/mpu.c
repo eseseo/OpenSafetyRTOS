@@ -76,7 +76,8 @@ static safety_status_t region_validate(const safety_mpu_region_cfg_t *cfg)
         {
             /* Natural alignment: base must be aligned to region size.
              * Use 64-bit arithmetic so the 4 GB encoding (field 31) works. */
-            uint64_t size = (uint64_t)1U << (size_field + 1U);
+            const uint32_t shift = size_field + 1U;
+            const uint64_t size = (uint64_t)1U << shift;
             if (((uint64_t)cfg->base & (size - 1U)) != 0U)
             {
                 status = SAFETY_ERR_RANGE;
@@ -380,13 +381,13 @@ static void hw_barrier(void *ctx)
     __asm volatile("isb 0xF" ::: "memory");
 }
 
-static const safety_mpu_ops_t mpu_hw_ops = {
-    hw_read_type, hw_write_region, hw_read_region,
-    hw_write_ctrl, hw_read_ctrl, hw_barrier, NULL
-};
-
 const safety_mpu_ops_t *safety_mpu_hw_ops(void)
 {
+    static const safety_mpu_ops_t mpu_hw_ops = {
+        hw_read_type, hw_write_region, hw_read_region,
+        hw_write_ctrl, hw_read_ctrl, hw_barrier, NULL
+    };
+
     return &mpu_hw_ops;
 }
 
