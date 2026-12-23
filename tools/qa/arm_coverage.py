@@ -19,12 +19,19 @@ def entries(image):
     symbols = subprocess.check_output(["arm-none-eabi-nm", "-nl", image], text=True)
     if "MPU_xStreamBufferGetStaticBuffers" in symbols:
         raise ValueError(f"Unexpected stream buffer wrapper in {image}")
+    # nm reports T for linker boundaries and vector data in executable sections.
+    # Restrict C entries to ELF STT_FUNC symbols, including local functions.
+    table = subprocess.check_output(["arm-none-eabi-objdump", "-t", image], text=True)
+    functions = {line.split()[-1] for line in table.splitlines()
+                 if re.match(r"^[0-9a-fA-F]+\s+\w+\s+F\s+", line)}
     result = {}
     for line in symbols.splitlines():
         match = re.match(r"^([0-9a-fA-F]+) [Tt] (\S+)\s+(.+):\d+", line)
         if not match:
             continue
         pc, name, path = match.groups()
+        if name not in functions and name not in ASSEMBLY:
+            continue
         path = Path(path).resolve()
         if not path.is_relative_to(ROOT):
             continue
