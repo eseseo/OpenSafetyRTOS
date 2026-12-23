@@ -10,6 +10,8 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+import freertos
+
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "tools/qa/findings.txt"
 VERSION = "Cppcheck 2.20.0"
@@ -109,6 +111,7 @@ def main():
             raise ValueError(f"No C sources in {directory}")
         sources.extend(files)
     errors = run_scan(command, sources, output / "cppcheck.xml")
+    freertos.analyze(build, vendor, errors, FLAGS, run_scan)
     current = Counter()
     diagnostics = []
     external = 0

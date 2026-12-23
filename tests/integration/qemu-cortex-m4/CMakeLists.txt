@@ -106,3 +106,7 @@ target_compile_definitions(osr_qemu_mpu_shadow PRIVATE OSR_TEST_MPU_SHADOW=1)
 
 add_an386_test(osr_qemu_unknown_tcb qemu_uncreated_mpu_task_rejected)
 target_compile_definitions(osr_qemu_unknown_tcb PRIVATE OSR_TEST_UNKNOWN_TCB=1)
+
+add_an386_test(osr_qemu_arch qemu_arch_mpu_hardfault)
+target_compile_definitions(osr_qemu_arch PRIVATE OSR_TEST_ARCH=1)
+target_link_libraries(osr_qemu_arch PRIVATE opensafety::arch)

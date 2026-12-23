@@ -119,7 +119,9 @@ does not establish MISRA compliance or ASIL-D readiness.
 
 ## Verification baseline
 
-Host CTest passed 12 executables. Twenty AN386 tests cover boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 962/965 lines,
+[ARM execution traces and FreeRTOS diagnostics](ARM_VENDOR_QA.md)
+
+Host CTest passed 12 executables. Twenty-one AN386 tests cover the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 962/965 lines,
 416/418 branches and 131/131 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The host tests now exercise early fault recording before state-manager binding,

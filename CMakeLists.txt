@@ -57,11 +57,15 @@ add_compile_definitions(
 # ---------------------------------------------------------------------------
 # Subdirectories
 # ---------------------------------------------------------------------------
+option(OPENSAFETY_QA "Treat first-party compiler warnings as errors" OFF)
+if(OPENSAFETY_QA AND TARGET_ARCH STREQUAL "arm-cortex-m")
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    add_compile_options(-g1)
+endif()
 add_subdirectory(kernel)
 add_subdirectory(arch)
 add_subdirectory(hal)
 
-option(OPENSAFETY_QA "Treat first-party compiler warnings as errors" OFF)
 if(OPENSAFETY_QA)
     foreach(target IN ITEMS opensafety_safety_function opensafety_arch_arm_cortex_m)
         if(TARGET ${target})

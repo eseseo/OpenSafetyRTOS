@@ -279,7 +279,7 @@ python3 tools/qa/check.py --strict
 ```
 
 The first command enables compiler warnings as errors on project targets,
-runs host and QEMU tests and compares static diagnostics with the
+runs host and QEMU tests, collects [ARM entry traces and FreeRTOS diagnostics](safety/doc/ARM_VENDOR_QA.md) and compares static diagnostics with the
 [tracked findings](tools/qa/findings.txt). This comparison can pass with
 open findings. Review the [individual dispositions and deviation requests](safety/doc/MISRA_DEVIATIONS.md)
 and [scope and review procedure](safety/doc/IMPLEMENTATION_GAPS.md#static-analysis)

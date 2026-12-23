@@ -13,6 +13,8 @@
 #define configUSE_IDLE_HOOK                      0
 #define configUSE_TICK_HOOK                      0
 #define configUSE_TIMERS                         0
+/* The AN386 profile uses the safety mailbox exclusively. */
+#define configUSE_STREAM_BUFFERS                 0
 #define configUSE_TRACE_FACILITY                 0
 #define configQUEUE_REGISTRY_SIZE                0
 #define configSUPPORT_STATIC_ALLOCATION          1

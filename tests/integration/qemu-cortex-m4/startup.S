@@ -7,7 +7,11 @@
 .word __stack_top__
 .word Reset_Handler
 .word osr_watchdog_nmi           /* CMSDK watchdog first timeout */
+#ifdef OSR_TEST_ARCH
+.word HardFault_Handler
+#else
 .word osr_boot_test_fail         /* HardFault */
+#endif
 .word osr_memmanage              /* MemManage */
 .word osr_boot_test_fail         /* BusFault */
 .word osr_boot_test_fail         /* UsageFault */

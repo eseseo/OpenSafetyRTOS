@@ -46,11 +46,13 @@ jobs:
       - name: Run QEMU tests
         # Keep the host compiler fixed while selecting a newer AN386 emulator.
         run: |
+          mkdir -p build-arm/qa
           docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" ubuntu:26.04 bash -ec '
             apt-get update
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake qemu-system-arm python3 binutils-arm-none-eabi
             qemu-system-arm --version
             ctest --test-dir build-arm --output-on-failure --no-tests=error
+            python3 tools/qa/arm_coverage.py --build-dir build-arm
           '
       - name: Check out Cppcheck 2.20.0
         if: "!cancelled()"
@@ -70,7 +72,13 @@ jobs:
         run: PATH="$GITHUB_WORKSPACE/build-cppcheck:$PATH" python3 tools/qa/check.py --build-dir build-arm
       - name: Publish QA summary
         if: always() && hashFiles('build-arm/qa/summary.txt') != ''
-        run: head -n 1 build-arm/qa/summary.txt >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          head -n 1 build-arm/qa/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          for report in arm-summary freertos-summary; do
+            if test -f "build-arm/qa/$report.txt"; then
+              cat "build-arm/qa/$report.txt" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
       - name: Archive static analysis evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2

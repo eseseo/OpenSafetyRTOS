@@ -12,6 +12,14 @@
 #include "safety/channel_monitor.h"
 #include "safety/ivt_monitor.h"
 
+#ifdef OSR_TEST_ARCH
+#include "arch/fault.h"
+#include "arch/mpu.h"
+#define ARCH_WITNESS 0xA4C4F017U
+static volatile uint32_t fault_witness __attribute__((section(".noinit")));
+extern const uint8_t osr_fault_pc[];
+#endif
+
 extern const uint8_t osr_vectors[];
 extern const uint8_t osr_vectors_end[];
 #define SCB_VTOR (*(volatile const uint32_t *)0xE000ED08UL)
@@ -348,6 +356,19 @@ static void system_reset(void *ctx)
     volatile uint32_t * const aircr = (volatile uint32_t *)0xE000ED0CUL;
     (void)ctx;
     __asm__ volatile("cpsid i\n\tdsb" ::: "memory");
+#ifdef OSR_TEST_ARCH
+    const safety_fault_record_t *record = safety_fault_get_record();
+    if ((notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET) ||
+        (record->magic != SAFETY_FAULT_RECORD_MAGIC) ||
+        ((record->cfsr & (1UL << 16U)) == 0U) || /* UNDEFINSTR */
+        ((record->hfsr & (1UL << 30U)) == 0U) || /* FORCED */
+        (record->stacked_pc != (uintptr_t)osr_fault_pc))
+    {
+        osr_boot_test_fail();
+    }
+    fault_witness = ARCH_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
 #ifdef OSR_TEST_IVT_RESET
     if (notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET)
     {
@@ -835,6 +856,45 @@ static void check_mailbox_protocol(const safety_ss_ops_t *ops)
 }
 #endif
 
+#ifdef OSR_TEST_ARCH
+/* Isolated pre-scheduler image. Exercise the real Arm register backend
+ * without installing a second MPU policy on a running FreeRTOS system. */
+static void check_arch(const safety_ss_ops_t *state_ops)
+{
+    if (fault_witness == ARCH_WITNESS)
+    {
+        fault_witness = 0U;
+        finish("MPU readback, repair, HardFault record and Level 3 reset passed\n", 0U);
+    }
+    const safety_mpu_ops_t *ops = safety_mpu_hw_ops();
+    safety_mpu_region_cfg_t regions[SAFETY_MPU_REGION_COUNT] = { 0 };
+    safety_mpu_shadow_t shadow;
+    const uint32_t code = (SAFETY_MPU_AP_PRIV_RO << SAFETY_MPU_RASR_AP_SHIFT) | SAFETY_MPU_RASR_C;
+    const uint32_t data = (SAFETY_MPU_AP_PRIV_RW << SAFETY_MPU_RASR_AP_SHIFT) |
+                          SAFETY_MPU_RASR_C | SAFETY_MPU_RASR_XN;
+    if ((safety_ss_init(&monitor.state, state_ops) != SAFETY_OK) ||
+        (safety_fault_init(&monitor.state) != SAFETY_OK) ||
+        (safety_mpu_background_region(&regions[0]) != SAFETY_OK) ||
+        (safety_mpu_region_make(0U, 0x40000U, code, &regions[1]) != SAFETY_OK) ||
+        (safety_mpu_region_make(0x20000000U, 0x10000U, data, &regions[2]) != SAFETY_OK) ||
+        (safety_mpu_shadow_build(&shadow, regions, SAFETY_MPU_CTRL_ENABLE) != SAFETY_OK) ||
+        (safety_mpu_init(ops, &shadow) != SAFETY_OK))
+    {
+        osr_boot_test_fail();
+    }
+    /* Change only the base of a disabled slot. */
+    ops->write_region(ops->ctx, 7U, 0x20000000U, 0U);
+    ops->barrier(ops->ctx);
+    if ((safety_mpu_integrity_check(ops, &shadow) != SAFETY_ERR_INTEGRITY) ||
+        (safety_mpu_integrity_check(ops, &shadow) != SAFETY_OK))
+    {
+        osr_boot_test_fail();
+    }
+    __asm__ volatile(".global osr_fault_pc\nosr_fault_pc: udf #0" ::: "memory");
+    osr_boot_test_fail();
+}
+#endif
+
 void osr_boot_test_main(void);
 
 void osr_boot_test_main(void)
@@ -855,6 +915,9 @@ void osr_boot_test_main(void)
     static const safety_ss_ops_t state_ops = {
         .suspend_qm = request_stop, .app_notify = notify_level, .system_reset = system_reset
     };
+#ifdef OSR_TEST_ARCH
+    check_arch(&state_ops);
+#endif
 #ifdef OSR_TEST_MAILBOX_PROTOCOL
     check_mailbox_protocol(&state_ops);
 #endif

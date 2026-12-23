@@ -11,4 +11,5 @@ cmake -S . -B build-qemu -DOPENSAFETY_QA=ON -DTARGET_ARCH=arm-cortex-m \
     -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake
 cmake --build build-qemu --parallel
 ctest --test-dir build-qemu --output-on-failure --no-tests=error
+python3 tools/qa/arm_coverage.py
 python3 tools/qa/check.py "$@"
