@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 
+python3 tools/qa/test_evidence.py
 cmake -S tests/unit -B build-host -DOPENSAFETY_QA=ON
 cmake --build build-host --parallel
 ctest --test-dir build-host --output-on-failure --no-tests=error

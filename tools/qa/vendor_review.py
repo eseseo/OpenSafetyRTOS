@@ -111,9 +111,24 @@ def decision(item, macros):
     raise ValueError(f"Unreviewed vendor rule {r} in {f}")
 
 
+def baseline_site(site, vendor):
+    # Cppcheck's cross-unit 5.8 report can select either function-local
+    # declaration. Keep the observed row in the evidence and verify both.
+    file, line, column, rule, severity, source = site
+    if (file == "portable/GCC/ARM_CM4_MPU/port.c" and line in {"529", "660"}
+            and column == "29" and rule == "misra-c2012-5.8"
+            and severity == "style" and source == "extern TaskHandle_t pxCurrentTCB;"):
+        lines = (vendor / file).read_text().splitlines()
+        if [i for i, text in enumerate(lines, 1) if text.strip() == source] != [529, 660]:
+            raise ValueError("Changed pxCurrentTCB declarations; review port linkage")
+        return [file, "529", column, rule, severity, source]
+    return site
+
+
 def review(out, macros, vendor):
     counts = Counter()
     identified = set()
+    actual = Counter()
     records = []
     context = {}
     with (out / "freertos.csv").open(newline="") as stream:
@@ -122,7 +137,10 @@ def review(out, macros, vendor):
                 continue
             category, basis = decision(item, macros)
             site = [item[x] for x in ("file", "line", "column", "rule", "severity", "source")]
-            key = hashlib.sha256("\n".join(site).encode()).hexdigest()[:20]
+            canonical = baseline_site(site, vendor)
+            key = hashlib.sha256("\n".join(canonical).encode()).hexdigest()[:20]
+            if category != "OUT":
+                actual[(key, *canonical[:5], category)] += 1
             if key in identified:
                 raise ValueError(f"Duplicate FreeRTOS review ID {key}")
             identified.add(key)
@@ -143,7 +161,6 @@ def review(out, macros, vendor):
     # Keep the compiler-input sites stable even when other ports differ by OS.
     with Path(__file__).with_name("freertos-sites.csv").open(newline="") as stream:
         baseline = Counter(tuple(row) for row in list(csv.reader(stream))[1:])
-    actual = Counter(row[:7] for row in records if row[6] != "OUT")
     if actual != baseline:
         new = list((actual - baseline).elements())
         removed = list((baseline - actual).elements())
