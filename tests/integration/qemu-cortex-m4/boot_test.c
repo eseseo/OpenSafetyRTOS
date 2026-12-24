@@ -140,6 +140,59 @@ static void semihost_call(uint32_t operation, const void *argument)
     __asm__ volatile("bkpt 0xab" : "+r"(r0) : "r"(r1) : "memory");
 }
 
+#ifdef OSR_COVERAGE
+#include <gcov.h>
+extern uint8_t __qm_counters[512];
+
+extern const struct gcov_info *const __gcov_info_start[];
+extern const struct gcov_info *const __gcov_info_end[];
+
+static void emit_bytes(const void *data, unsigned size, void *arg)
+{
+    static const char digits[] = "0123456789abcdef";
+    const uint8_t *bytes = data;
+    char text[65];
+    (void)arg;
+    while (size != 0U)
+    {
+        unsigned n = (size < 32U) ? size : 32U;
+        for (unsigned i = 0U; i < n; i++)
+        {
+            text[2U * i] = digits[bytes[i] >> 4U];
+            text[(2U * i) + 1U] = digits[bytes[i] & 15U];
+        }
+        text[2U * n] = '\0';
+        semihost_call(4U, text);
+        bytes += n;
+        size -= n;
+    }
+}
+
+static void emit_filename(const char *file, void *arg)
+{
+    __gcov_filename_to_gcfn(file, emit_bytes, arg);
+}
+
+static void *gcov_allocate(unsigned size, void *arg)
+{
+    /* Fixed-size arc and condition counters require no allocation. */
+    (void)size;
+    (void)arg;
+    osr_boot_test_fail();
+}
+
+static void emit_profile(void)
+{
+    __asm__ volatile("cpsid i" ::: "memory");
+    semihost_call(4U, "\nGCOV:");
+    for (const struct gcov_info *const *p = __gcov_info_start; p != __gcov_info_end; ++p)
+    {
+        __gcov_info_to_gcda(*p, emit_filename, emit_bytes, gcov_allocate, NULL);
+    }
+    semihost_call(4U, ":END\n");
+}
+#endif
+
 static void finish(const char *message, uint32_t exit_code)
     __attribute__((noreturn));
 
@@ -147,6 +200,12 @@ static void finish(const char *message, uint32_t exit_code)
 {
     const uint32_t exit_args[] = { 0x20026U, exit_code };
 
+#ifdef OSR_COVERAGE
+    if (exit_code == 0U)
+    {
+        emit_profile();
+    }
+#endif
     semihost_call(0x04U, message);  /* SYS_WRITE0 */
     semihost_call(0x20U, exit_args); /* SYS_EXIT_EXTENDED */
     for (;;)
@@ -895,10 +954,72 @@ static void check_arch(const safety_ss_ops_t *state_ops)
 }
 #endif
 
+#ifdef OSR_TEST_HAL_REJECTION
+static void unexpected_tick(uint32_t now_ms)
+{
+    (void)now_ms;
+    osr_boot_test_fail();
+}
+
+static void priority_fault(void)
+{
+    if ((*(volatile uint32_t *)0x40000000UL != 0U) || mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    finish("Invalid HAL settings rejected and priority fault stopped timer\n", 0U);
+}
+
+static void check_hal_rejection(void)
+{
+    const configSTACK_DEPTH_TYPE depth = configMINIMAL_STACK_SIZE;
+    if (mps2_mpu_fault_count(8U) != 0U ||
+        mps2_mpu_register_task(NULL, verifier_stack, depth, NULL) ||
+        mps2_mpu_register_task(&verifier_tcb, NULL, depth, NULL) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, 0U, NULL) ||
+        !mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL) ||
+        mps2_mpu_register_task(&verifier_tcb, probe_stack, depth, NULL) ||
+        mps2_mpu_register_task(&probe_tcb, verifier_stack, depth, NULL))
+    {
+        osr_boot_test_fail();
+    }
+    if (mps2_watchdog_start(0U) || mps2_watchdog_start(UINT32_MAX) ||
+        !mps2_watchdog_start(1000U) || mps2_watchdog_start(1000U) ||
+        mps2_safety_timer_start(0U, unexpected_tick, priority_fault) ||
+        mps2_safety_timer_start(UINT32_MAX, unexpected_tick, priority_fault) ||
+        mps2_safety_timer_start(10U, NULL, priority_fault) ||
+        mps2_safety_timer_start(10U, unexpected_tick, NULL) ||
+        !mps2_safety_timer_start(10U, unexpected_tick, priority_fault) ||
+        mps2_safety_timer_start(10U, unexpected_tick, priority_fault))
+    {
+        osr_boot_test_fail();
+    }
+    *(volatile uint8_t *)0xE000E408UL = 0x80U;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
+    for (;;)
+    {
+        __asm__ volatile("wfi");
+    }
+}
+#endif
+
+#ifdef OSR_ARM_UNIT
+int main(void);
+#endif
 void osr_boot_test_main(void);
 
 void osr_boot_test_main(void)
 {
+#ifdef OSR_TEST_HAL_REJECTION
+    check_hal_rejection();
+#endif
+#ifdef OSR_ARM_UNIT
+    if (main() != 0)
+    {
+        osr_boot_test_fail();
+    }
+    finish("ARM unit checks passed\n", 0U);
+#endif
     const TaskParameters_t probe = {
         .pvTaskCode = unprivileged_probe,
         .pcName = "probe",
@@ -907,7 +1028,11 @@ void osr_boot_test_main(void)
         .puxStackBuffer = probe_stack,
         .xRegions = {
             { (void *)&shared, sizeof(shared), portMPU_REGION_READ_WRITE
-                | portMPU_REGION_EXECUTE_NEVER }
+                | portMPU_REGION_EXECUTE_NEVER },
+#ifdef OSR_COVERAGE
+            { __qm_counters, sizeof(__qm_counters), portMPU_REGION_READ_WRITE
+                | portMPU_REGION_EXECUTE_NEVER },
+#endif
         },
         .pxTaskBuffer = &probe_tcb
     };

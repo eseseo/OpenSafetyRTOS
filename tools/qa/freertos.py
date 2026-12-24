@@ -1,10 +1,12 @@
 """Separate vendor translation-unit findings from the project's included headers."""
-from collections import Counter
+from collections import Counter, defaultdict
 import csv
 import json
 from pathlib import Path
 import shlex
 import subprocess
+
+from vendor_review import review, used_macros
 
 
 def classify(path, rule, text, included):
@@ -43,11 +45,15 @@ def analyze(build, vendor, project_errors, flags, run_scan):
     includes = [f"-I{vendor}/include", f"-I{vendor}/portable/GCC/ARM_CM4_MPU", f"-I{config}"]
     # Use the compiler's actual dependency closure to flag other ports in addon reports.
     inputs = set()
+    macros = defaultdict(set)
     for entry in commands:
-        if Path(entry["file"]) in sources:
+        if entry["file"].endswith(".c"):
             args = shlex.split(entry["command"])
             pos = args.index("-o")
             del args[pos:pos + 2]
+            used_macros(args, entry, macros)
+            if Path(entry["file"]) not in sources:
+                continue
             deps = subprocess.check_output([*args, "-MM"], cwd=entry["directory"], text=True)
             for name in shlex.split(deps.replace("\\\n", " "))[1:]:
                 inputs.add((Path(entry["directory"]) / name).resolve())
@@ -102,6 +108,8 @@ def analyze(build, vendor, project_errors, flags, run_scan):
             raise ValueError(f"Empty FreeRTOS {origin} report")
         lines.append(f"{origin} {total}")
         lines.extend(f"  {case} {n}" for (scan, case), n in sorted(counts.items()) if scan == origin)
+    categories = review(out, macros, vendor)
+    lines.append("Kernel review " + ", ".join(f"{k}={v}" for k, v in sorted(categories.items())))
     (out / "freertos-summary.txt").write_text("\n".join(lines + blockers) + "\n")
     print(*lines, sep="\n")
     if blockers:

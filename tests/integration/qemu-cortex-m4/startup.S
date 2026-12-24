@@ -50,6 +50,11 @@ osr_vectors_end:
 Reset_Handler:
     cpsid i
     ldr r0, =__SRAM_segment_start__
+#ifdef OSR_COVERAGE
+    ldr r1, =__gcov_counters_start
+    bl osr_march_ram
+    ldr r0, =__gcov_counters_end
+#endif
     ldr r1, =__retained_start__
     bl osr_march_ram
     ldr r0, =__ram_used_end__

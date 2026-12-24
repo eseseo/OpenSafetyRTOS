@@ -12,4 +12,7 @@ cmake -S . -B build-qemu -DOPENSAFETY_QA=ON -DTARGET_ARCH=arm-cortex-m \
 cmake --build build-qemu --parallel
 ctest --test-dir build-qemu --output-on-failure --no-tests=error
 python3 tools/qa/arm_coverage.py
+# Use the same Arm GCC installation and matching gcov tools as CMake.
+compiler=$(sed -n 's/^CMAKE_C_COMPILER:[^=]*=//p' build-qemu/CMakeCache.txt)
+PATH="$(dirname "$compiler"):$PATH" python3 tools/qa/arm_conditions.py
 python3 tools/qa/check.py "$@"

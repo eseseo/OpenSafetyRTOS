@@ -17,6 +17,21 @@ FetchContent_Declare(freertos_kernel
 )
 FetchContent_MakeAvailable(freertos_kernel)
 
+option(OPENSAFETY_ARM_COVERAGE "Instrument separate QEMU images for gcov masking MC/DC" OFF)
+if(OPENSAFETY_ARM_COVERAGE)
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_VERSION VERSION_LESS 14)
+        message(FATAL_ERROR "Arm GCC 14+ required for -fcondition-coverage")
+    endif()
+    set(cov_flags -ftest-coverage -fprofile-arcs -fcondition-coverage -fprofile-info-section -fdata-sections)
+    foreach(lib opensafety_safety_function opensafety_arch_arm_cortex_m)
+        target_compile_options(${lib} PRIVATE ${cov_flags})
+    endforeach()
+    foreach(hal safety_timer safety_io mpu_monitor)
+        set_source_files_properties(${PROJECT_SOURCE_DIR}/hal/mps2/${hal}.c
+            PROPERTIES COMPILE_OPTIONS "${cov_flags}")
+    endforeach()
+endif()
+
 set(linker_script ${CMAKE_CURRENT_SOURCE_DIR}/memory.ld)
 function(add_an386_image target)
     add_executable(${target} startup.S boot_post.S boot_test.c ${PROJECT_SOURCE_DIR}/hal/mps2/safety_timer.c
@@ -28,6 +43,11 @@ function(add_an386_image target)
     endif()
     set_target_properties(${target} PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${linker_script};${CMAKE_CURRENT_SOURCE_DIR}/image_crc.py")
     target_link_libraries(${target} PRIVATE freertos_kernel opensafety_safety_function)
+    if(OPENSAFETY_ARM_COVERAGE)
+        target_compile_definitions(${target} PRIVATE OSR_COVERAGE=1)
+        target_link_libraries(${target} PRIVATE gcov)
+        target_link_options(${target} PRIVATE "LINKER:--defsym,end=__ram_used_end__")
+    endif()
     target_link_options(${target} PRIVATE -nostartfiles "LINKER:-T,${linker_script}"
         "LINKER:-z,noexecstack")
     add_custom_command(TARGET ${target} POST_BUILD
@@ -110,3 +130,18 @@ target_compile_definitions(osr_qemu_unknown_tcb PRIVATE OSR_TEST_UNKNOWN_TCB=1)
 add_an386_test(osr_qemu_arch qemu_arch_mpu_hardfault)
 target_compile_definitions(osr_qemu_arch PRIVATE OSR_TEST_ARCH=1)
 target_link_libraries(osr_qemu_arch PRIVATE opensafety::arch)
+
+if(OPENSAFETY_ARM_COVERAGE)
+    # Run each unit suite after POST in its own ARM image, before the scheduler.
+    file(GLOB suites CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tests/unit/test_*.c")
+    foreach(suite IN LISTS suites)
+        get_filename_component(name "${suite}" NAME_WE)
+        add_an386_test(osr_arm_${name} arm_${name})
+        target_sources(osr_arm_${name} PRIVATE "${suite}")
+        target_compile_definitions(osr_arm_${name} PRIVATE OSR_ARM_UNIT=1)
+        target_link_libraries(osr_arm_${name} PRIVATE opensafety::arch)
+    endforeach()
+endif()
+
+add_an386_test(osr_qemu_hal_rejection qemu_hal_rejection)
+target_compile_definitions(osr_qemu_hal_rejection PRIVATE OSR_TEST_HAL_REJECTION=1)

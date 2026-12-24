@@ -269,7 +269,8 @@ ctest --test-dir build-host --output-on-failure --no-tests=error
 
 ### Code QA and MISRA C:2012
 
-With the host and QEMU prerequisites, Python 3.9+ and Cppcheck 2.20.0
+With the host and QEMU prerequisites, Arm GNU Toolchain 14+ with Newlib,
+matching gcov and gcov-tool, Python 3.9+ and Cppcheck 2.20.0
 (including the MISRA addon) on PATH, run from the repository root:
 
 ```sh
@@ -279,7 +280,7 @@ python3 tools/qa/check.py --strict
 ```
 
 The first command enables compiler warnings as errors on project targets,
-runs host and QEMU tests, collects [ARM entry traces and FreeRTOS diagnostics](safety/doc/ARM_VENDOR_QA.md) and compares static diagnostics with the
+runs host and QEMU tests, collects [ARM entry traces, branch and masking MC/DC results and FreeRTOS diagnostics](safety/doc/ARM_VENDOR_QA.md) and compares static diagnostics with the
 [tracked findings](tools/qa/findings.txt). This comparison can pass with
 open findings. Review the [individual dispositions and deviation requests](safety/doc/MISRA_DEVIATIONS.md)
 and [scope and review procedure](safety/doc/IMPLEMENTATION_GAPS.md#static-analysis)

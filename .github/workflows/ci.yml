@@ -53,6 +53,9 @@ jobs:
             qemu-system-arm --version
             ctest --test-dir build-arm --output-on-failure --no-tests=error
             python3 tools/qa/arm_coverage.py --build-dir build-arm
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make gcc-arm-none-eabi libnewlib-arm-none-eabi
+            arm-none-eabi-gcc --version
+            python3 tools/qa/arm_conditions.py --build-dir build-arm
           '
       - name: Check out Cppcheck 2.20.0
         if: "!cancelled()"
@@ -74,7 +77,7 @@ jobs:
         if: always() && hashFiles('build-arm/qa/summary.txt') != ''
         run: |
           head -n 1 build-arm/qa/summary.txt >> "$GITHUB_STEP_SUMMARY"
-          for report in arm-summary freertos-summary; do
+          for report in arm-summary arm-conditions freertos-summary; do
             if test -f "build-arm/qa/$report.txt"; then
               cat "build-arm/qa/$report.txt" >> "$GITHUB_STEP_SUMMARY"
             fi

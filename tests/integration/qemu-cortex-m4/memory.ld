@@ -36,6 +36,10 @@ SECTIONS
         *(freertos_system_calls)
         __syscalls_flash_end__ = .;
         *(.rodata .rodata.*)
+        . = ALIGN(4);
+        __gcov_info_start = .;
+        KEEP(*(.gcov_info))
+        __gcov_info_end = .;
     } > BOOT
 
     .ARM.extab : { *(.ARM.extab* .gnu.linkonce.armextab.*) } > BOOT
@@ -60,6 +64,23 @@ SECTIONS
         __image_crc = .;
         LONG(0)
     } > BOOT
+
+    /* Only the coverage images have counter sections. QEMU starts SRAM
+       at zero. Preserve observed paths across watchdog and AIRCR resets. */
+    .gcov_counters (NOLOAD) :
+    {
+        __gcov_counters_start = .;
+        /* Only the test publisher's instrumentation can be written by QM. */
+        . = ALIGN((__gcov_info_end != __gcov_info_start) ? 512 : 4);
+        __qm_counters = .;
+        *(.bss.__gcov*.binding_valid .bss.__gcov*.safety_channel_send)
+        *(.bss.__gcov*.safety_mailbox_publish .bss.__gcov*.frame_crc)
+        *(.bss.__gcov*.safety_crc32*)
+        __qm_end = .;
+        . = __qm_counters + ((__gcov_info_end != __gcov_info_start) ? 512 : 0);
+        *(.bss.__gcov*)
+        __gcov_counters_end = .;
+    } > SRAM
 
     .bss (NOLOAD) :
     {
@@ -88,3 +109,5 @@ ASSERT(osr_vectors_end - osr_vectors == 48 * 4, "AN386 requires 48 vector entrie
 ASSERT((osr_vectors & 255) == 0, "AN386 vector table alignment")
 
 ASSERT(__image_crc == LOADADDR(.data) + SIZEOF(.data), "CRC follows the last load byte")
+
+ASSERT(__qm_end - __qm_counters <= 512, "QM profile counter window overflow")
