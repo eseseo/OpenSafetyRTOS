@@ -83,7 +83,7 @@ release.
 The initial Cppcheck 2.20.0 scan found **183 MISRA C:2012 diagnostics and
 4 other style diagnostics** in project code. Included FreeRTOS style diagnostics are reported separately
 in XML (418 locally and 414 on Ubuntu in the initial runs). The [disposition register](MISRA_DEVIATIONS.md) tracks all 187 original
-findings and two additional diagnostics. After 92 fixes, 95 MISRA and two
+findings and six additional diagnostics. After 92 fixes, 99 MISRA and two
 callback diagnostics remain. All deviation requests await review. For example, rule 17.3 reports include compiler intrinsics
 and inline assembly that need manual review against the target compiler.
 
@@ -121,11 +121,11 @@ does not establish MISRA compliance or ASIL-D readiness.
 
 [ARM execution traces and FreeRTOS diagnostics](ARM_VENDOR_QA.md)
 
-Host CTest passed 12 executables. Thirty-nine AN386 tests cover privileged and unprivileged kernel calls, MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and seven POST rejection cases. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
+Host CTest passed 12 executables. Forty-nine AN386 tests cover ACL corruption and failed permission changes, privileged and unprivileged kernel calls, MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and seven POST rejection cases. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
 417/418 branches and 131/131 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The separate Arm GCC 15.2.1
-QEMU run measured 578/578 branch outcomes and 578/578 masking MC/DC
+QEMU run measured 628/628 branch outcomes and 628/628 masking MC/DC
 condition outcomes across first-party C files. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the AN386 object ACL tests and remaining product policy review. The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification
 hooks, and watchdog missed-cycle saturation.

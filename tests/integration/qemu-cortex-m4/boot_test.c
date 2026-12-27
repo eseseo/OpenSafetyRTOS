@@ -241,7 +241,7 @@ void vApplicationGetIdleTaskMemory(StaticTask_t **tcb, StackType_t **stack,
     static StaticTask_t idle_tcb;
     static StackType_t idle_stack[configMINIMAL_STACK_SIZE];
 
-    if (!mps2_mpu_register_task(&idle_tcb, idle_stack, configMINIMAL_STACK_SIZE, NULL))
+    if (!mps2_mpu_register_task(&idle_tcb, idle_stack, configMINIMAL_STACK_SIZE, NULL, NULL, 0U))
     {
         osr_boot_test_fail();
     }
@@ -274,7 +274,10 @@ static bool peripheral_policy(bool install)
     return valid;
 }
 
-#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW) || (defined(OSR_TEST_ACL_FAULT) && !defined(OSR_TEST_ACL_UPDATE))
+#define OSR_FATAL_MPU_TEST
+#endif
+#ifdef OSR_FATAL_MPU_TEST
 #define MPU_FATAL_WITNESS 0xFA17A386U
 static volatile uint32_t fatal_witness __attribute__((section(".noinit")));
 static volatile bool injection_armed;
@@ -301,7 +304,8 @@ void osr_corrupt_mpu_shadow(void);
 
 static void inject_fatal_mpu_fault(void)
 {
-    if (mps2_mpu_monitor_check(&monitor.state, 0U) != SAFETY_OK)
+    if (mps2_acl_set(&monitor.state, probe_handle, true) ||
+        mps2_mpu_monitor_check(&monitor.state, 0U) != SAFETY_OK)
     {
         osr_boot_test_fail();
     }
@@ -314,6 +318,24 @@ static void inject_fatal_mpu_fault(void)
     {
         osr_boot_test_fail();
     }
+#elif defined(OSR_TEST_ACL_FAULT)
+    volatile uint32_t *word = osr_acl_fault_word();
+    const uint32_t original = *word;
+#if OSR_TEST_ACL_FAULT == 1
+    /* Add access to the verifier without scheduling the corrupted task. */
+    const uint32_t bit = 1U << ((uintptr_t)xTaskGetCurrentTaskHandle() - 1U);
+    if ((original & bit) != 0U) { osr_boot_test_fail(); }
+#elif OSR_TEST_ACL_FAULT == 2
+    const uint32_t bit = 1U << ((uintptr_t)probe_handle - 1U);
+    if ((original & bit) == 0U) { osr_boot_test_fail(); }
+#elif OSR_TEST_ACL_FAULT == 3
+    const uint32_t bit = portTASK_IS_PRIVILEGED_FLAG;
+#else
+    const uint32_t bit = 1U << 31U;
+#endif
+    *word = original ^ bit;
+    __asm__ volatile("dsb" ::: "memory");
+    if (*word != (original ^ bit)) { osr_boot_test_fail(); }
 #else
     osr_corrupt_mpu_shadow();
 #endif
@@ -428,6 +450,58 @@ void osr_watchdog_nmi(void)
     }
 }
 
+#ifdef OSR_TEST_ACL_UPDATE
+#define ACL_UPDATE_WITNESS 0xAC1F0001U
+static volatile uint32_t acl_update_witness __attribute__((section(".noinit")));
+static volatile bool acl_update_armed;
+#if defined(OSR_TEST_DROP_GRANT) || defined(OSR_TEST_DROP_REVOKE)
+static volatile bool write_dropped;
+#ifdef OSR_TEST_DROP_GRANT
+#define DROP_WRITE __wrap_vGrantAccessToKernelObject
+#else
+#define DROP_WRITE __wrap_vRevokeAccessToKernelObject
+#endif
+void DROP_WRITE(TaskHandle_t task, int32_t object);
+void DROP_WRITE(TaskHandle_t task, int32_t object)
+{
+    if (!acl_update_armed || task != probe_handle || object <= 0 || write_dropped)
+    {
+        osr_boot_test_fail();
+    }
+    write_dropped = true;
+}
+#endif
+
+static void inject_acl_update_fault(void *object)
+{
+    (void)object;
+    vTaskSuspend(probe_handle);
+    if (mps2_mpu_monitor_check(&monitor.state, 0U) != SAFETY_OK)
+    {
+        osr_boot_test_fail();
+    }
+#ifdef OSR_TEST_PREGRANT
+    /* A stray live grant must not be reclassified as an authorized write. */
+    vGrantAccessToKernelObject(probe_handle, (int32_t)object);
+#elif defined(OSR_TEST_ACL_FAULT)
+    *osr_acl_fault_word() ^= 1U;
+#elif defined(OSR_TEST_DROP_REVOKE)
+    if (!mps2_acl_set(&monitor.state, probe_handle, true))
+    {
+        osr_boot_test_fail();
+    }
+#endif
+    mps2_output_set_enabled(true);
+    acl_update_armed = mps2_output_enabled();
+#ifdef OSR_TEST_DROP_REVOKE
+    (void)mps2_acl_set(&monitor.state, probe_handle, false);
+#else
+    (void)mps2_acl_set(&monitor.state, probe_handle, true);
+#endif
+    osr_boot_test_fail();
+}
+#endif
+
 static void system_reset(void *ctx)
 {
     volatile uint32_t * const aircr = (volatile uint32_t *)0xE000ED0CUL;
@@ -516,8 +590,21 @@ static void system_reset(void *ctx)
     saved_map_witness = SAVED_MAP_WITNESS;
     __asm__ volatile("dsb" ::: "memory");
 #endif
-#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+#ifdef OSR_FATAL_MPU_TEST
     verify_fatal_mpu_reset();
+#endif
+#ifdef OSR_TEST_ACL_UPDATE
+    if (!acl_update_armed || mps2_output_enabled() ||
+        monitor.state.level != SAFETY_SS_LEVEL3_EMERGENCY_RESET ||
+        notified_level != SAFETY_SS_LEVEL3_EMERGENCY_RESET)
+    {
+        osr_boot_test_fail();
+    }
+#if defined(OSR_TEST_DROP_GRANT) || defined(OSR_TEST_DROP_REVOKE)
+    if (!write_dropped) { osr_boot_test_fail(); }
+#endif
+    acl_update_witness = ACL_UPDATE_WITNESS;
+    __asm__ volatile("dsb" ::: "memory");
 #endif
     *aircr = 0x05FA0004UL | (*aircr & 0x700U);
     __asm__ volatile("dsb" ::: "memory");
@@ -602,7 +689,7 @@ static void monitor_cycle(uint32_t now_ms)
     uint8_t sample = 0U;
     safety_status_t status;
     const safety_status_t mpu_status = mps2_mpu_monitor_check(&monitor.state, now_ms);
-#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+#ifdef OSR_FATAL_MPU_TEST
     /* The monitor itself must request reset on its first pass. */
     osr_boot_test_fail();
 #endif
@@ -800,8 +887,11 @@ static void verify_scheduler(void *argument)
     osr_switch_run(&monitor.state);
 #endif
 #ifdef OSR_KERNEL_CASES
+#ifdef OSR_TEST_ACL_UPDATE
+    inject_acl_update_fault(argument);
+#endif
     shared.frame.verifier = xTaskGetCurrentTaskHandle();
-    osr_kernel_verify(probe_handle, &shared.frame.progress, argument);
+    osr_kernel_verify(probe_handle, &shared.frame.progress, argument, &monitor.state);
     if (mps2_mpu_monitor_check(&monitor.state, 20U) != SAFETY_OK || mps2_output_enabled())
     {
         osr_boot_test_fail();
@@ -852,7 +942,7 @@ static void verify_scheduler(void *argument)
         osr_boot_test_fail();
     }
 #endif
-#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+#ifdef OSR_FATAL_MPU_TEST
     inject_fatal_mpu_fault();
 #endif
     if (!mps2_safety_timer_start(2U, monitor_cycle, osr_boot_test_fail))
@@ -1002,13 +1092,22 @@ static void priority_fault(void)
 static void check_hal_rejection(void)
 {
     const configSTACK_DEPTH_TYPE depth = configMINIMAL_STACK_SIZE;
+    const MemoryRegion_t regions[portNUM_CONFIGURABLE_REGIONS] = { 0 };
+    if (mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)5U, 0U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)1U, 5U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, NULL, 0U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL, NULL, 1U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)1U, 1U))
+    {
+        osr_boot_test_fail();
+    }
     if (mps2_mpu_fault_count(8U) != 0U ||
-        mps2_mpu_register_task(NULL, verifier_stack, depth, NULL) ||
-        mps2_mpu_register_task(&verifier_tcb, NULL, depth, NULL) ||
-        mps2_mpu_register_task(&verifier_tcb, verifier_stack, 0U, NULL) ||
-        !mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL) ||
-        mps2_mpu_register_task(&verifier_tcb, probe_stack, depth, NULL) ||
-        mps2_mpu_register_task(&probe_tcb, verifier_stack, depth, NULL))
+        mps2_mpu_register_task(NULL, verifier_stack, depth, NULL, NULL, 0U) ||
+        mps2_mpu_register_task(&verifier_tcb, NULL, depth, NULL, NULL, 0U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, 0U, NULL, NULL, 0U) ||
+        !mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL, NULL, 0U) ||
+        mps2_mpu_register_task(&verifier_tcb, probe_stack, depth, NULL, NULL, 0U) ||
+        mps2_mpu_register_task(&probe_tcb, verifier_stack, depth, NULL, NULL, 0U))
     {
         osr_boot_test_fail();
     }
@@ -1059,6 +1158,13 @@ void osr_boot_test_main(void)
     {
         osr_boot_test_fail();
     }
+#endif
+#ifndef OSR_TEST_MPU_SWITCH
+#ifdef OSR_KERNEL_CASES
+    const uint32_t ipc_id = (uint32_t)object;
+#else
+    const uint32_t ipc_id = 0U;
+#endif
 #endif
     const TaskParameters_t probe = {
 #ifdef OSR_KERNEL_CASES
@@ -1142,11 +1248,18 @@ void osr_boot_test_main(void)
         finish("Saved MPU context corruption caused Level 3 restart\n", 0U);
     }
 #endif
-#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW)
+#ifdef OSR_FATAL_MPU_TEST
     if (fatal_witness == MPU_FATAL_WITNESS)
     {
         fatal_witness = 0U;
         finish("Fatal MPU fault inhibited output and reset on first IRQ8 pass\n", 0U);
+    }
+#endif
+#ifdef OSR_TEST_ACL_UPDATE
+    if (acl_update_witness == ACL_UPDATE_WITNESS)
+    {
+        acl_update_witness = 0U;
+        finish("ACL update failure inhibited output and caused Level 3 restart\n", 0U);
     }
 #endif
     static const safety_wdg_ops_t watchdog_ops = { .hw_kick = mps2_watchdog_kick };
@@ -1222,7 +1335,8 @@ void osr_boot_test_main(void)
         initialized_word != INITIALIZED_WORD || shared.frame.progress != 0U
 #ifndef OSR_TEST_MPU_SWITCH
         || xTaskCreateRestrictedStatic(&probe, &probe_handle) != pdPASS
-        || !mps2_mpu_register_task(&probe_tcb, probe_stack, probe.usStackDepth, probe.xRegions)
+        || !mps2_mpu_register_task(&probe_tcb, probe_stack, probe.usStackDepth, probe.xRegions,
+                                   probe_handle, ipc_id)
 #endif
         || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,
 #ifdef OSR_KERNEL_CASES
@@ -1231,7 +1345,7 @@ void osr_boot_test_main(void)
                              NULL,
 #endif
                              2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL
-        || !mps2_mpu_register_task(verifier_storage, verifier_stack, configMINIMAL_STACK_SIZE, NULL))
+        || !mps2_mpu_register_task(verifier_storage, verifier_stack, configMINIMAL_STACK_SIZE, NULL, NULL, 0U))
     {
         osr_boot_test_fail();
     }

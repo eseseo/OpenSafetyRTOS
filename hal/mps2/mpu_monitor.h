@@ -7,9 +7,20 @@
 #include "safety/safe_state.h"
 
 /* Register each static task before scheduler start, including idle. Supply
- * the original creation parameters. NULL regions denote a privileged task. */
+ * the original creation parameters. Privileged tasks use NULL regions,
+ * NULL self and zero IPC. Restricted tasks use the external handle returned
+ * by xTaskCreateRestrictedStatic and one optional IPC pool ID (0 = none). */
 bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
-                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions);
+                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions,
+                            TaskHandle_t self, uint32_t ipc_id);
+
+/* Privileged single writer, suspended target only. A failed integrity
+ * check requests Level 3. Never refresh the reference from a live ACL. */
+bool mps2_acl_set(safety_ss_t *state, TaskHandle_t target, bool grant) PRIVILEGED_FUNCTION;
+
+#ifdef OSR_TEST_ACL_FAULT
+volatile uint32_t *osr_acl_fault_word(void);
+#endif
 
 #ifdef OSR_TEST_SAVED_MPU
 bool mps2_corrupt_saved_stack(const StaticTask_t *storage);

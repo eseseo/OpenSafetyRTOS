@@ -30,10 +30,14 @@ hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define CTRL_REG MPU_REG(0xE000ED94U
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define PENDSV_ACTIVE (MPU_REG(0xE000ED24UL) & (1UL << 10U))
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define SELECT_REG MPU_REG(0xE000ED98UL)
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define TYPE_REG MPU_REG(0xE000ED90UL)
+hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t id = (uintptr_t)self;
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t start = (uintptr_t)stack;
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t syscall = (uintptr_t)map->settings->xSystemCallStackInfo.ulSystemCallStackBuffer;
 hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile("dsb\n\tisb" ::: "memory");
+hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile("dsb\n\tmsr primask, %0\n\tisb" :: "r"(mask) : "memory");
+hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(mask) :: "memory");
 hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile("mrs %0, psp" : "=r"(psp));
+hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_acl_set(safety_ss_t *state, TaskHandle_t target, bool grant)
 hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_mpu_monitor_init(void)
 hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
 hal/mps2/mpu_monitor.c | misra-c2012-8.7 | safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)

@@ -26,6 +26,9 @@ typedef struct
     uint32_t attr;
 } region_t;
 
+/* FreeRTOS V11.3.1 wrapper v2 uses one-based external object IDs.
+ * Refuse to silently omit additional ACL words on a larger profile. */
+SAFETY_STATIC_ASSERT(sizeof(((xMPU_SETTINGS *)0)->ulAccessControlList) == sizeof(uint32_t), acl_one_word);
 SAFETY_STATIC_ASSERT(portSTACK_REGION == 3U, an386_stack_slot);
 #if portTOTAL_NUM_REGIONS_IN_TCB != 4U
 #error "AN386 requires exactly four task MPU slots"
@@ -37,6 +40,11 @@ extern TaskHandle_t volatile pxCurrentTCB;
 
 typedef struct
 {
+    TaskHandle_t external;
+    uint32_t self_mask;
+    uint32_t ipc_id;
+    uint32_t ipc_mask;
+    uint32_t privilege;
     const void *storage;
     TaskHandle_t handle;
     uintptr_t stack;
@@ -55,6 +63,8 @@ static struct
 static TaskHandle_t created[TASK_LIMIT];
 static uint32_t created_count;
 static uint32_t expected_crc;
+/* Mutable only through mps2_acl_set. Codewords differ in all 32 bits. */
+static volatile uint32_t acl_mode[TASK_LIMIT];
 static bool initialized;
 static volatile struct
 {
@@ -92,8 +102,10 @@ static bool available(const void *storage, uintptr_t start, uintptr_t end)
 }
 
 bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
-                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions)
+                            configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions,
+                            TaskHandle_t self, uint32_t ipc_id)
 {
+    const uintptr_t id = (uintptr_t)self;
     bool registered = false;
     if (!initialized && (tcb != NULL) && (stack != NULL) && (depth != 0U) &&
         (expected.count < TASK_LIMIT))
@@ -102,12 +114,19 @@ bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
         if (depth <= ((UINTPTR_MAX - start) / sizeof(*stack)))
         {
             const uintptr_t end = start + (depth * sizeof(*stack));
-            if (available(tcb, start, end))
+            if (available(tcb, start, end) && (id <= TASK_LIMIT) && (ipc_id <= TASK_LIMIT) &&
+                ((regions == NULL) == (id == 0U)) &&
+                ((ipc_id == 0U) || ((id != 0U) && (ipc_id != id))))
             {
                 /* Derive policy from the descriptor, never from live RBAR. */
                 static xMPU_SETTINGS scratch;
                 vPortStoreTaskMPUSettings(&scratch, regions, stack, depth);
                 task_map_t *map = &expected.tasks[expected.count];
+                map->external = self;
+                map->self_mask = (id == 0U) ? 0U : (1U << (id - 1U));
+                map->privilege = (id == 0U) ? portTASK_IS_PRIVILEGED_FLAG : 0U;
+                map->ipc_id = ipc_id;
+                map->ipc_mask = (ipc_id == 0U) ? 0U : (1U << (ipc_id - 1U));
                 map->storage = tcb;
                 map->stack = start;
                 map->end = end;
@@ -123,8 +142,35 @@ bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
     return registered;
 }
 
-static bool saved_map_valid(const task_map_t *map)
+static bool acl_valid(uint32_t index)
 {
+    const task_map_t *map = &expected.tasks[index];
+    const uint32_t mode = acl_mode[index];
+    const uint32_t wanted = map->self_mask | (map->ipc_mask & mode);
+    return ((mode == 0U) || (mode == UINT32_MAX)) &&
+           (map->settings->ulAccessControlList[0] == wanted) &&
+           ((map->settings->ulTaskFlags & portTASK_IS_PRIVILEGED_FLAG) == map->privilege);
+}
+
+/* ACLs do not change during a context switch. Check even when the MPU
+ * register comparison must wait for PendSV to finish. */
+static bool all_acls_valid(void)
+{
+    bool valid = true;
+    for (uint32_t i = 0U; i < expected.count; ++i)
+    {
+        if (!acl_valid(i))
+        {
+            valid = false;
+            break;
+        }
+    }
+    return valid;
+}
+
+static bool saved_map_valid(uint32_t index)
+{
+    const task_map_t *map = &expected.tasks[index];
     bool valid = true;
     for (uint32_t i = 0U; i < FIRST_STATIC; i++)
     {
@@ -149,7 +195,7 @@ static const task_map_t *active_map(void)
     {
         const task_map_t *map = &expected.tasks[i];
         /* Check dormant tasks too, before their saved permissions are reused. */
-        if (!saved_map_valid(map))
+        if (!saved_map_valid(i))
         {
             match = NULL;
             break;
@@ -171,6 +217,67 @@ static uint32_t map_crc(void)
 {
     return safety_crc32((const uint8_t *)&expected, sizeof(expected));
 }
+
+bool mps2_acl_set(safety_ss_t *state, TaskHandle_t target, bool grant)
+{
+    bool changed = false;
+    bool intact = initialized && (expected_crc == map_crc());
+    if (intact)
+    {
+        for (uint32_t i = 0U; i < expected.count; ++i)
+        {
+            const task_map_t *map = &expected.tasks[i];
+            if ((map->external == target) && (map->ipc_id != 0U))
+            {
+                /* BASEPRI does not mask IRQ8. Keep the suspension check,
+                 * write and readback together, leaving the CRC outside. */
+                uint32_t mask;
+                __asm__ volatile("mrs %0, primask\n\tcpsid i" : "=r"(mask) :: "memory");
+                intact = acl_valid(i);
+                if (intact && (eTaskGetState(target) == eSuspended))
+                {
+                    if (grant)
+                    {
+                        vGrantAccessToKernelObject(target, (int32_t)map->ipc_id);
+                        acl_mode[i] = UINT32_MAX;
+                    }
+                    else
+                    {
+                        vRevokeAccessToKernelObject(target, (int32_t)map->ipc_id);
+                        acl_mode[i] = 0U;
+                    }
+                    intact = acl_valid(i);
+                    changed = intact;
+                }
+                __asm__ volatile("dsb\n\tmsr primask, %0\n\tisb" :: "r"(mask) : "memory");
+                break;
+            }
+        }
+    }
+    if (!intact)
+    {
+        (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
+    }
+    return changed;
+}
+
+#ifdef OSR_TEST_ACL_FAULT
+/* The publisher is the first registration in these isolated images. */
+volatile uint32_t *osr_acl_fault_word(void)
+{
+#if OSR_TEST_ACL_FAULT == 3
+    return &xTaskGetMPUSettings(expected.tasks[0].handle)->ulTaskFlags;
+#elif OSR_TEST_ACL_FAULT == 4
+    return &xTaskGetMPUSettings(NULL)->ulAccessControlList[0];
+#elif OSR_TEST_ACL_FAULT == 5
+    return &acl_mode[0];
+#elif OSR_TEST_ACL_FAULT == 6
+    return &expected.tasks[0].self_mask;
+#else
+    return &xTaskGetMPUSettings(expected.tasks[0].handle)->ulAccessControlList[0];
+#endif
+}
+#endif
 
 #ifdef OSR_TEST_MPU_SHADOW
 /* Test image only. Leave the seal and live hardware intact. */
@@ -205,8 +312,9 @@ static region_t read_selected(void)
     return region;
 }
 
-static bool bind_task(task_map_t *map)
+static bool bind_task(uint32_t index)
 {
+    task_map_t *map = &expected.tasks[index];
     bool valid = false;
     for (uint32_t i = 0U; i < created_count; i++)
     {
@@ -214,7 +322,7 @@ static bool bind_task(task_map_t *map)
         {
             map->handle = created[i];
             map->settings = xTaskGetMPUSettings(map->handle);
-            valid = saved_map_valid(map);
+            valid = saved_map_valid(index) && acl_valid(index);
             break;
         }
     }
@@ -232,7 +340,7 @@ bool mps2_corrupt_saved_stack(const StaticTask_t *storage)
         {
             xMPU_SETTINGS *settings = xTaskGetMPUSettings(map->handle);
             settings->xRegion[0].ulRegionAttribute ^= portMPU_REGION_EXECUTE_NEVER;
-            changed = !saved_map_valid(map);
+            changed = !saved_map_valid(i);
             break;
         }
     }
@@ -249,7 +357,7 @@ bool mps2_mpu_monitor_init(void)
     {
         for (uint32_t i = 0U; i < expected.count; i++)
         {
-            if (!bind_task(&expected.tasks[i]))
+            if (!bind_task(i))
             {
                 valid = false;
                 break;
@@ -352,7 +460,7 @@ safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
 {
     static bool deferred;
     safety_status_t status = SAFETY_ERR_STATE;
-    if (!initialized || (expected_crc != map_crc()))
+    if (!initialized || (expected_crc != map_crc()) || !all_acls_valid())
     {
         (void)safety_ss_enter(state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
     }

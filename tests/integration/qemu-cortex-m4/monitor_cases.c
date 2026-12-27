@@ -27,7 +27,7 @@ static void create_task(void)
 {
     REQUIRE(xTaskCreateStatic(never_run, "bound", 128U, NULL, 1U | portPRIVILEGE_BIT,
                               stack, &storage) != NULL);
-    REQUIRE(mps2_mpu_register_task(&storage, stack, 128U, NULL));
+    REQUIRE(mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U));
     /* Privileged background mapping only in this pre-scheduler test. */
     CTRL = 5U;
     SYNC();
@@ -190,6 +190,11 @@ static void clear_state(void)
 void osr_test_pendsv(void)
 {
     REQUIRE((REG(0xE000ED24UL) & (1UL << 10U)) != 0U);
+    xMPU_SETTINGS *settings = xTaskGetMPUSettings(NULL);
+    settings->ulAccessControlList[0] ^= 1U;
+    REQUIRE(mps2_mpu_monitor_check(&state, 98U) == SAFETY_ERR_STATE && resets == 1U);
+    settings->ulAccessControlList[0] ^= 1U;
+    clear_state();
     REQUIRE(mps2_mpu_monitor_check(&state, 100U) == SAFETY_ERR_MPU_TRANSITION);
     REQUIRE(resets == 0U && state.level == SAFETY_SS_LEVEL0_NORMAL);
     REQUIRE(mps2_mpu_monitor_check(&state, 102U) == SAFETY_ERR_STATE);
@@ -262,14 +267,17 @@ void osr_monitor_cases(void)
     osr_set_mpu_type(REG(0xE000ED90UL));
     clear_state();
     REQUIRE(mps2_mpu_monitor_check(&state, 0U) == SAFETY_ERR_STATE && resets == 1U);
+    clear_state();
+    REQUIRE(!mps2_acl_set(&state, NULL, true) && resets == 1U);
+    clear_state();
     REQUIRE(!mps2_mpu_monitor_init()); /* MPU disabled */
     CTRL = 5U;
     SYNC();
     REQUIRE(!mps2_mpu_monitor_init()); /* empty */
-    REQUIRE(!mps2_mpu_register_task(&storage, (StackType_t *)0xffffffe0UL, 16U, NULL));
+    REQUIRE(!mps2_mpu_register_task(&storage, (StackType_t *)0xffffffe0UL, 16U, NULL, NULL, 0U));
     const uint32_t limit = configPROTECTED_KERNEL_OBJECT_POOL_SIZE;
     osr_set_registration_counts(limit, limit);
-    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL));
+    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U));
     osr_set_registration_counts(limit + 1U, limit + 1U);
     REQUIRE(!mps2_mpu_monitor_init());
     osr_set_registration_counts(0U, 0U);
@@ -281,6 +289,12 @@ void osr_monitor_cases(void)
     REQUIRE(!mps2_mpu_monitor_init());
     osr_set_registration_counts(1U, 1U);
     xMPU_SETTINGS *settings = xTaskGetMPUSettings(NULL);
+    settings->ulAccessControlList[0] ^= 1U;
+    REQUIRE(!mps2_mpu_monitor_init());
+    settings->ulAccessControlList[0] ^= 1U;
+    settings->ulTaskFlags ^= portTASK_IS_PRIVILEGED_FLAG;
+    REQUIRE(!mps2_mpu_monitor_init());
+    settings->ulTaskFlags ^= portTASK_IS_PRIVILEGED_FLAG;
     settings->xRegion[0].ulRegionBaseAddress ^= 0x200U;
     REQUIRE(!mps2_mpu_monitor_init());
     settings->xRegion[0].ulRegionBaseAddress ^= 0x200U;
@@ -292,7 +306,7 @@ void osr_monitor_cases(void)
     SYNC();
     REQUIRE(mps2_mpu_monitor_init());
     REQUIRE(!mps2_mpu_monitor_init());
-    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL));
+    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U));
     const uintptr_t base = (uintptr_t)stack;
     const uintptr_t sys = (uintptr_t)settings->xSystemCallStackInfo.ulSystemCallStackBuffer;
     const uintptr_t end = sys + sizeof(settings->xSystemCallStackInfo.ulSystemCallStackBuffer);

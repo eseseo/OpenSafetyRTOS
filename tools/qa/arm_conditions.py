@@ -15,6 +15,11 @@ POST = {"qemu_ram_post_rejection", "qemu_rom_post_rejection", "qemu_march_rom_po
         *(f"qemu_ram_post_rejection_{n}" for n in range(2, 6))}
 
 
+ACL_FAULTS = {"qemu_acl_" + case + "_reset" for case in (
+    "extra", "lost", "privilege", "active", "mode", "reference",
+    "update_reference", "update_pregrant", "update_grant", "update_revoke")}
+
+
 def collect(build):
     tests = json.loads(subprocess.check_output(
         ["ctest", "--test-dir", build, "--show-only=json-v1"]))["tests"]
@@ -38,6 +43,8 @@ def collect(build):
         names.add(name)
     if len(names) + len(POST) != len(tests) or not names:
         raise ValueError("Incomplete test set")
+    if ACL_FAULTS - names:
+        raise ValueError(f"Missing ACL fault profiles: {sorted(ACL_FAULTS - names)}")
     return sorted(names)
 
 

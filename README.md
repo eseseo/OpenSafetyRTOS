@@ -107,6 +107,16 @@ The ARMv7-M MPU distinguishes privileged vs. unprivileged execution (and has no 
 - **Detective:** the privileged FreeRTOS kernel could architecturally rewrite the MPU; every safety cycle `safety_mpu_integrity_check()` compares the live MPU registers to a CRC-protected shadow and re-initializes on mismatch. Detection latency is bounded by the safety cycle and budgeted in the FTTI.
 - **DMA is not gated by the MPU:** SafetyFunction owns DMA configuration; integrators must ensure no bus master can write ASIL-D memory (AoU-07).
 
+### AN386 kernel object permissions
+
+Register restricted tasks with the external task handle and an optional one-based
+IPC object ID. For privileged tasks, pass NULL and zero. With the target suspended,
+the privileged manager calls `mps2_acl_set` to grant or revoke that object.
+The monitor compares every registered task's ACL and privilege bit against
+the configured policy on each safety check, including during PendSV.
+A mismatch or failed update requests Level 3. See the [fault tests and timing
+assumptions](safety/doc/ARM_VENDOR_QA.md) before adapting the profile.
+
 ### Mailbox: Controlled Cross-Partition Communication
 
 When QM must pass data to SafetyFunction, it writes to a dedicated Mailbox region. SafetyFunction never blindly trusts that data — three-stage validation (CRC-32 → freshness → range), implemented in [`kernel/safety/src/mailbox.c`](kernel/safety/src/mailbox.c):

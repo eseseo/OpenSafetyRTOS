@@ -119,7 +119,7 @@ void osr_kernel_create_witness(void)
     static StackType_t stack[128] __attribute__((aligned(512)));
     CHECK(xTaskCreateStatic(witness, "witness", 128U, NULL, portPRIVILEGE_BIT,
                             stack, &tcb) != NULL);
-    CHECK(mps2_mpu_register_task(&tcb, stack, 128U, NULL));
+    CHECK(mps2_mpu_register_task(&tcb, stack, 128U, NULL, NULL, 0U));
 }
 
 /* Use a nonempty object so that an ordinary empty read cannot pass as denial. */
@@ -191,10 +191,11 @@ void osr_kernel_probe(void *object, volatile uint32_t *progress, TaskHandle_t ve
     osr_boot_test_fail();
 }
 
-void osr_kernel_verify(TaskHandle_t probe, volatile const uint32_t *progress, void *object)
+void osr_kernel_verify(TaskHandle_t probe, volatile const uint32_t *progress, void *object, safety_ss_t *state)
 {
     verifier_handle = xTaskGetCurrentTaskHandle();
     CHECK(verifier_handle != NULL && verifier_handle != probe);
+    CHECK(!mps2_acl_set(state, probe, true)); /* Ready target. */
     probe_task = probe;
     vTaskSuspend(probe);
     CHECK(xTaskNotifyGive(verifier_handle) == pdPASS);
@@ -204,7 +205,7 @@ void osr_kernel_verify(TaskHandle_t probe, volatile const uint32_t *progress, vo
     {
         if (phase == 2U)
         {
-            vGrantAccessToKernelObject(probe, (int32_t)object);
+            CHECK(mps2_acl_set(state, probe, true));
             CHECK(xTaskNotifyGive(probe) == pdPASS);
             CHECK(xTaskNotifyGive(probe) == pdPASS);
         }
@@ -212,10 +213,11 @@ void osr_kernel_verify(TaskHandle_t probe, volatile const uint32_t *progress, vo
         {
             if (phase == 3U)
             {
-                vRevokeAccessToKernelObject(probe, (int32_t)object);
+                CHECK(mps2_acl_set(state, probe, false));
             }
             seed_object(object);
         }
+        CHECK(mps2_mpu_monitor_check(state, phase) == SAFETY_OK);
         vTaskResume(probe);
         vTaskSuspend(NULL);
         /* An unauthorized resume would preempt the probe before the witness
