@@ -1240,6 +1240,9 @@ void osr_boot_test_main(void)
     (void)probe;
     osr_switch_create();
 #endif
+#ifdef OSR_KERNEL_CASES
+    osr_kernel_create_witness();
+#endif
     vTaskStartScheduler();
     osr_boot_test_fail();
 }

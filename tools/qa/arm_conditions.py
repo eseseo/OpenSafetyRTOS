@@ -128,7 +128,8 @@ def report(build, out, tests, vendor=None):
     (out / f"{prefix}-conditions.txt").write_text("\n".join(summary) + "\n")
 
     if vendor:
-        required = {"vTaskSwitchContext", "xTaskIncrementTick", "vTaskSuspend", "vTaskResume",
+        required = {"vGrantAccessToKernelObject", "vRevokeAccessToKernelObject",
+                    "vTaskSwitchContext", "xTaskIncrementTick", "vTaskSuspend", "vTaskResume",
                     "xQueueReceive", "xQueueGenericSend", "xEventGroupWaitBits", "xEventGroupSync",
                     "MPU_xQueueReceiveImpl", "MPU_xEventGroupWaitBitsImpl", "uxListRemove"}
         if not {"qemu_kernel_QUEUE", "qemu_kernel_EVENTS", "qemu_kernel_SEMAPHORE"} <= set(tests):

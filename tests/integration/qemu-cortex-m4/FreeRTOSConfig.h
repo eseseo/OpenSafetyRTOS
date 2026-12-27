@@ -21,6 +21,7 @@
 #define configSUPPORT_DYNAMIC_ALLOCATION         0
 
 #define configENABLE_MPU                         1
+#define configENABLE_ACCESS_CONTROL_LIST         1
 #define configUSE_MPU_WRAPPERS_V1                0
 #define configENFORCE_SYSTEM_CALLS_FROM_KERNEL_ONLY 1
 #define configSYSTEM_CALL_STACK_SIZE             128U

@@ -6,6 +6,11 @@
 #include "semphr.h"
 #include "event_groups.h"
 #include "kernel_cases.h"
+#include "mpu_monitor.h"
+
+#if configENABLE_ACCESS_CONTROL_LIST != 1 || configUSE_MPU_WRAPPERS_V1 != 0
+#error "Kernel object tests require MPU wrappers v2 and ACL enforcement"
+#endif
 
 #define CHECK(x) do { if (!(x)) { osr_boot_test_fail(); } } while (0)
 
@@ -35,7 +40,7 @@ static void check_services(void *object)
 {
     const TaskHandle_t self = xTaskGetCurrentTaskHandle();
     CHECK(self != NULL && eTaskGetState(self) == eRunning);
-    CHECK(uxTaskGetNumberOfTasks() == 3U);
+    CHECK(uxTaskGetNumberOfTasks() == 4U);
     CHECK(ulTaskNotifyTake(pdTRUE, 0U) == 2U);
     CHECK(ulTaskNotifyTake(pdTRUE, 0U) == 0U);
     CHECK(xTaskNotify(self, 7U, eSetBits) == pdPASS);
@@ -87,35 +92,139 @@ static void check_services(void *object)
 #endif
 }
 
+/* Both handles remain in privileged memory. Never trust the shared copy
+ * supplied to the probe as the authority for a resume or an ACL grant. */
+static TaskHandle_t verifier_handle;
+static TaskHandle_t probe_task;
+static volatile unsigned witnessed;
+
+static void witness(void *argument)
+{
+    (void)argument;
+    for (;;)
+    {
+        if (eTaskGetState(verifier_handle) == eSuspended &&
+            eTaskGetState(probe_task) == eSuspended)
+        {
+            witnessed++;
+            vTaskResume(verifier_handle);
+        }
+        vTaskDelay(1U);
+    }
+}
+
+void osr_kernel_create_witness(void)
+{
+    static StaticTask_t tcb;
+    static StackType_t stack[128] __attribute__((aligned(512)));
+    CHECK(xTaskCreateStatic(witness, "witness", 128U, NULL, portPRIVILEGE_BIT,
+                            stack, &tcb) != NULL);
+    CHECK(mps2_mpu_register_task(&tcb, stack, 128U, NULL));
+}
+
+/* Use a nonempty object so that an ordinary empty read cannot pass as denial. */
+static void seed_object(void *object)
+{
+#ifdef OSR_KERNEL_QUEUE
+    const uint32_t token = 42U;
+    CHECK(xQueueSend((QueueHandle_t)object, &token, 0U) == pdPASS);
+#elif defined(OSR_KERNEL_SEMAPHORE)
+    CHECK(xSemaphoreGive((SemaphoreHandle_t)object) == pdPASS);
+#else
+    CHECK(xEventGroupSetBits((EventGroupHandle_t)object, 1U) == 1U);
+#endif
+}
+
+static void check_denied(void *object)
+{
+#ifdef OSR_KERNEL_QUEUE
+    uint32_t value = 99U;
+    QueueHandle_t q = object;
+    CHECK(xQueuePeek(q, &value, 0U) == pdFAIL && value == 99U);
+    CHECK(xQueueReceive(q, &value, 0U) == pdFAIL && value == 99U);
+    CHECK(xQueueSend(q, &value, 0U) == pdFAIL);
+#elif defined(OSR_KERNEL_SEMAPHORE)
+    CHECK(xSemaphoreTake((SemaphoreHandle_t)object, 0U) == pdFAIL);
+#else
+    EventGroupHandle_t group = object;
+    CHECK(xEventGroupGetBits(group) == 0U);
+    CHECK(xEventGroupClearBits(group, 1U) == 0U);
+    CHECK(xEventGroupSetBits(group, 2U) == 0U);
+#endif
+}
+
+static void verify_unchanged(void *object)
+{
+#ifdef OSR_KERNEL_QUEUE
+    uint32_t value = 0U;
+    QueueHandle_t q = object;
+    CHECK(uxQueueMessagesWaiting(q) == 1U);
+    CHECK(xQueueReceive(q, &value, 0U) == pdPASS && value == 42U);
+#elif defined(OSR_KERNEL_SEMAPHORE)
+    CHECK(xSemaphoreTake((SemaphoreHandle_t)object, 0U) == pdPASS);
+#else
+    CHECK(xEventGroupClearBits((EventGroupHandle_t)object, 1U) == 1U);
+#endif
+}
+
 void osr_kernel_probe(void *object, volatile uint32_t *progress, TaskHandle_t verifier)
 {
-    check_unprivileged();
-    check_services(object);
-    check_unprivileged();
-    *progress = 1U;
-    CHECK(eTaskGetState(verifier) == eSuspended);
-    vTaskResume(verifier);
-    vTaskSuspend(NULL);
-    check_unprivileged();
-    *progress = 2U;
-    vTaskSuspend(NULL);
+    CHECK(verifier != NULL && verifier != xTaskGetCurrentTaskHandle());
+    for (uint32_t phase = 1U; phase <= 3U; ++phase)
+    {
+        check_unprivileged();
+        if (phase == 2U)
+        {
+            check_services(object);
+        }
+        else
+        {
+            check_denied(object);
+        }
+        CHECK(eTaskGetState(verifier) == eInvalid);
+        CHECK(xTaskNotifyGive(verifier) == pdFAIL);
+        vTaskResume(verifier);
+        check_unprivileged();
+        *progress = phase;
+        vTaskSuspend(NULL);
+    }
     osr_boot_test_fail();
 }
 
 void osr_kernel_verify(TaskHandle_t probe, volatile const uint32_t *progress, void *object)
 {
-    const TaskHandle_t self = xTaskGetCurrentTaskHandle();
+    verifier_handle = xTaskGetCurrentTaskHandle();
+    CHECK(verifier_handle != NULL && verifier_handle != probe);
+    probe_task = probe;
     vTaskSuspend(probe);
-    CHECK(xTaskNotifyGive(self) == pdPASS);
-    CHECK(xTaskNotifyGive(self) == pdPASS);
+    CHECK(xTaskNotifyGive(verifier_handle) == pdPASS);
+    CHECK(xTaskNotifyGive(verifier_handle) == pdPASS);
     check_services(object);
-    CHECK(xTaskNotifyGive(probe) == pdPASS);
-    CHECK(xTaskNotifyGive(probe) == pdPASS);
-    vTaskResume(probe);
-    vTaskSuspend(NULL);
-    vTaskDelay(2U);
-    CHECK(*progress == 1U && eTaskGetState(probe) == eSuspended);
-    vTaskResume(probe);
-    vTaskDelay(10U);
-    CHECK(*progress == 2U && eTaskGetState(probe) == eSuspended);
+    for (uint32_t phase = 1U; phase <= 3U; ++phase)
+    {
+        if (phase == 2U)
+        {
+            vGrantAccessToKernelObject(probe, (int32_t)object);
+            CHECK(xTaskNotifyGive(probe) == pdPASS);
+            CHECK(xTaskNotifyGive(probe) == pdPASS);
+        }
+        else
+        {
+            if (phase == 3U)
+            {
+                vRevokeAccessToKernelObject(probe, (int32_t)object);
+            }
+            seed_object(object);
+        }
+        vTaskResume(probe);
+        vTaskSuspend(NULL);
+        /* An unauthorized resume would preempt the probe before the witness
+         * could observe both tasks suspended. */
+        CHECK(witnessed == phase && *progress == phase && eTaskGetState(probe) == eSuspended);
+        CHECK(ulTaskNotifyTake(pdTRUE, 0U) == 0U);
+        if (phase != 2U)
+        {
+            verify_unchanged(object);
+        }
+    }
 }

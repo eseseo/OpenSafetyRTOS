@@ -126,7 +126,7 @@ Host CTest passed 12 executables. Thirty-nine AN386 tests cover privileged and u
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The separate Arm GCC 15.2.1
 QEMU run measured 578/578 branch outcomes and 578/578 masking MC/DC
-condition outcomes across first-party C files. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the unresolved kernel object access policy. The host tests now exercise early fault recording before state-manager binding,
+condition outcomes across first-party C files. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the AN386 object ACL tests and remaining product policy review. The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification
 hooks, and watchdog missed-cycle saturation.
 

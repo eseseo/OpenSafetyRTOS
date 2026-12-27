@@ -128,6 +128,9 @@ def main():
             cmd = commands[test]
             image = Path(next(arg for arg in cmd if arg.endswith(".elf")))
             digest = hashlib.sha256(image.read_bytes()).hexdigest()
+            if test.startswith("qemu_kernel_"):
+                required = required | {"vPortGrantAccessToKernelObject", "vPortRevokeAccessToKernelObject",
+                                       "xPortIsAuthorizedToAccessKernelObject"}
             labels, spans, blocks = inventory(image, test)
             with tempfile.TemporaryDirectory() as directory:
                 hits, edges = trace(cmd, spans, Path(directory))
