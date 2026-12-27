@@ -18,11 +18,21 @@ FetchContent_Declare(freertos_kernel
 FetchContent_MakeAvailable(freertos_kernel)
 
 option(OPENSAFETY_ARM_COVERAGE "Instrument separate QEMU images for gcov masking MC/DC" OFF)
-if(OPENSAFETY_ARM_COVERAGE)
+option(OPENSAFETY_FREERTOS_COVERAGE "Collect separate FreeRTOS C coverage" OFF)
+if(OPENSAFETY_ARM_COVERAGE AND OPENSAFETY_FREERTOS_COVERAGE)
+    message(FATAL_ERROR "Use separate coverage builds")
+endif()
+if(OPENSAFETY_ARM_COVERAGE OR OPENSAFETY_FREERTOS_COVERAGE)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_VERSION VERSION_LESS 14)
         message(FATAL_ERROR "Arm GCC 14+ required for -fcondition-coverage")
     endif()
     set(cov_flags -ftest-coverage -fprofile-arcs -fcondition-coverage -fprofile-info-section -fdata-sections)
+endif()
+if(OPENSAFETY_FREERTOS_COVERAGE)
+    target_compile_options(freertos_kernel PRIVATE ${cov_flags})
+    # Naked handlers and assembly wrappers must not receive compiler counters.
+    target_compile_options(freertos_kernel_port PRIVATE ${cov_flags} -fprofile-filter-files=mpu_wrappers_v2[.]c)
+elseif(OPENSAFETY_ARM_COVERAGE)
     foreach(lib opensafety_safety_function opensafety_arch_arm_cortex_m)
         target_compile_options(${lib} PRIVATE ${cov_flags})
     endforeach()
@@ -43,10 +53,13 @@ function(add_an386_image target)
     endif()
     set_target_properties(${target} PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${linker_script};${CMAKE_CURRENT_SOURCE_DIR}/image_crc.py")
     target_link_libraries(${target} PRIVATE freertos_kernel opensafety_safety_function)
-    if(OPENSAFETY_ARM_COVERAGE)
+    if(OPENSAFETY_ARM_COVERAGE OR OPENSAFETY_FREERTOS_COVERAGE)
         target_compile_definitions(${target} PRIVATE OSR_COVERAGE=1)
         target_link_libraries(${target} PRIVATE gcov)
         target_link_options(${target} PRIVATE "LINKER:--defsym,end=__ram_used_end__")
+    endif()
+    if(OPENSAFETY_FREERTOS_COVERAGE)
+        target_link_options(${target} PRIVATE "LINKER:--defsym,__vendor_gcov=1")
     endif()
     target_link_options(${target} PRIVATE -nostartfiles "LINKER:-T,${linker_script}"
         "LINKER:-z,noexecstack")
@@ -74,14 +87,23 @@ target_compile_definitions(osr_qemu_stall_reset PRIVATE OSR_TEST_STALL_RESET=1)
 add_an386_test(osr_qemu_device_fault qemu_qm_timer_access_denied)
 target_compile_definitions(osr_qemu_device_fault PRIVATE OSR_TEST_DEVICE_FAULT=1)
 
-add_an386_image(osr_qemu_ram_post)
+add_an386_test(osr_qemu_ram_post qemu_march_control)
 target_compile_definitions(osr_qemu_ram_post PRIVATE OSR_TEST_RAM_POST=1)
+target_link_options(osr_qemu_ram_post PRIVATE "LINKER:--defsym,__ram_post_test=1")
 add_test(NAME qemu_ram_post_rejection COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/post_rejection.py" "${QEMU_SYSTEM_ARM}" "${CMAKE_OBJCOPY}"
-    $<TARGET_FILE:osr_qemu_ram_post> SRAM)
+    $<TARGET_FILE:osr_qemu_ram_post> SRAM 1)
+foreach(phase RANGE 2 5)
+    add_test(NAME qemu_ram_post_rejection_${phase} COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/post_rejection.py" "${QEMU_SYSTEM_ARM}" "${CMAKE_OBJCOPY}"
+        $<TARGET_FILE:osr_qemu_ram_post> SRAM ${phase})
+endforeach()
 add_test(NAME qemu_rom_post_rejection COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/post_rejection.py" "${QEMU_SYSTEM_ARM}" "${CMAKE_OBJCOPY}"
     $<TARGET_FILE:osr_qemu_cortex_m4> image)
+add_test(NAME qemu_march_rom_post_rejection COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/post_rejection.py" "${QEMU_SYSTEM_ARM}" "${CMAKE_OBJCOPY}"
+    $<TARGET_FILE:osr_qemu_ram_post> image)
 
 add_an386_test(osr_qemu_reset_history qemu_consecutive_watchdog_resets)
 target_compile_definitions(osr_qemu_reset_history PRIVATE OSR_TEST_RESET_HISTORY=1)
@@ -164,3 +186,9 @@ add_monitor_case(publish_failure OSR_TEST_PUBLISH_FAILURE=1)
 target_link_options(osr_qemu_publish_failure PRIVATE "LINKER:--wrap=safety_mailbox_publish")
 add_monitor_case(null_frame OSR_TEST_NULL_FRAME=1)
 target_link_libraries(osr_qemu_null_frame PRIVATE opensafety::arch)
+
+foreach(family IN ITEMS QUEUE EVENTS SEMAPHORE)
+    add_an386_test(osr_kernel_${family} qemu_kernel_${family})
+    target_sources(osr_kernel_${family} PRIVATE kernel_cases.c)
+    target_compile_definitions(osr_kernel_${family} PRIVATE OSR_KERNEL_CASES=1 OSR_KERNEL_${family}=1)
+endforeach()

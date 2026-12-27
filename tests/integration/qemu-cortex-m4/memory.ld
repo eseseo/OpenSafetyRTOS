@@ -24,7 +24,7 @@ SECTIONS
         KEEP(*(.isr_vector))
         *(privileged_functions)
         __privileged_functions_used__ = .;
-        . = __privileged_functions_start__ + 32K;
+        . = __privileged_functions_start__ + (DEFINED(__vendor_gcov) ? 64K : 32K);
         __privileged_functions_end__ = .;
     } > BOOT
 
@@ -70,12 +70,15 @@ SECTIONS
     .gcov_counters (NOLOAD) :
     {
         __gcov_counters_start = .;
-        /* Only the test publisher's instrumentation can be written by QM. */
+        /* Only counters used before privilege elevation are shared with QM. */
         . = ALIGN((__gcov_info_end != __gcov_info_start) ? 512 : 4);
         __qm_counters = .;
         *(.bss.__gcov*.binding_valid .bss.__gcov*.safety_channel_send)
         *(.bss.__gcov*.safety_mailbox_publish .bss.__gcov*.frame_crc)
         *(.bss.__gcov*.safety_crc32*)
+        /* FreeRTOS packages the five wait arguments before entering SVC. */
+        *(.bss.__gcov*.MPU_xEventGroupWaitBits)
+        *(.bss.__gcov*.MPU_xTaskGenericNotify .bss.__gcov*.MPU_xTaskGenericNotifyWait)
         __qm_end = .;
         . = __qm_counters + ((__gcov_info_end != __gcov_info_start) ? 512 : 0);
         *(.bss.__gcov*)
@@ -111,3 +114,5 @@ ASSERT((osr_vectors & 255) == 0, "AN386 vector table alignment")
 ASSERT(__image_crc == LOADADDR(.data) + SIZEOF(.data), "CRC follows the last load byte")
 
 ASSERT(__qm_end - __qm_counters <= 512, "QM profile counter window overflow")
+
+ASSERT(!DEFINED(__ram_post_test) || (__image_crc + 4 <= 0x3fffc), "RAM POST selector overlaps image")

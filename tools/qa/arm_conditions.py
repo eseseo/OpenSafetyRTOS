@@ -11,7 +11,8 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-POST = {"qemu_ram_post_rejection", "qemu_rom_post_rejection"}
+POST = {"qemu_ram_post_rejection", "qemu_rom_post_rejection", "qemu_march_rom_post_rejection",
+        *(f"qemu_ram_post_rejection_{n}" for n in range(2, 6))}
 
 
 def collect(build):
@@ -63,14 +64,23 @@ def outcomes(unit):
                         yield (*key, "mcdc", i, f"{term}:{value}"), term not in absent
 
 
-def report(build, out, tests):
-    missing = [p for p in build.rglob("*.gcno") if "osr_qemu_ram_post.dir" not in p.parts
-               and not p.with_suffix(".gcda").is_file()]
+VENDOR_FILES = {"tasks.c", "queue.c", "event_groups.c", "list.c", "portable/Common/mpu_wrappers_v2.c"}
+
+
+def report(build, out, tests, vendor=None):
+    prefix = "freertos" if vendor else "arm"
+    # GCC emits header-only .gcno files even for disabled/filtered translation units.
+    # The vendor build must supply counters for every selected translation unit.
+    missing = [p for p in build.rglob("*.gcno") if not p.with_suffix(".gcda").is_file()]
+    if vendor:
+        selected = {Path(name).name for name in VENDOR_FILES}
+        missing = [p for p in missing if p.stem in selected]
     if missing:
         raise ValueError(f"Missing counter files: {missing}")
     totals = defaultdict(dict)
     graphs = defaultdict(dict)
     raw = []
+    executed = set()
     for profile in sorted(build.rglob("*.gcda")):
         run = subprocess.run(["arm-none-eabi-gcov", "-b", "-g", "-j", "-t", profile],
                              capture_output=True, check=True)
@@ -79,9 +89,10 @@ def report(build, out, tests):
         data = json.loads(run.stdout)
         raw.append(data)
         for unit in data["files"]:
-            path = Path(unit["file"]).resolve().relative_to(ROOT).as_posix()
+            path = Path(unit["file"]).resolve().relative_to(vendor or ROOT).as_posix()
             if not path.endswith(".c"):
                 continue
+            executed.update(f["name"] for f in unit["functions"] if f["execution_count"])
             for (name, graph, line, kind, index, term), hit in outcomes(unit):
                 variants = graphs[path, name]
                 version = variants.setdefault(graph, len(variants) + 1)
@@ -90,18 +101,21 @@ def report(build, out, tests):
     expected = {p.relative_to(ROOT).as_posix() for d in
                 ("kernel/safety/src", "arch/arm-cortex-m/src", "hal/mps2")
                 for p in (ROOT / d).rglob("*.c")}
+    if vendor:
+        expected = VENDOR_FILES
     if set(totals) != expected:
         raise ValueError(f"Unexpected profile scope: {set(totals) ^ expected}")
-    with gzip.open(out / "arm-gcov.json.gz", "wt") as stream:
+    with gzip.open(out / f"{prefix}-gcov.json.gz", "wt") as stream:
         json.dump({"tests": tests, "objects": raw}, stream)
-    with (out / "arm-outcomes.csv").open("w", newline="") as stream:
+    with (out / f"{prefix}-outcomes.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["file", "function", "graph", "line", "kind", "index", "term", "covered"])
         for path, results in sorted(totals.items()):
             for key, hit in sorted(results.items()):
                 writer.writerow([path, *key, int(hit)])
     summary = [f"{len(tests)} QEMU profiles, {len(POST)} POST tests without dumps"]
-    for scope in ("", "kernel/", "arch/", "hal/"):
+    scopes = ["", *sorted(expected)] if vendor else ["", "kernel/", "arch/", "hal/"]
+    for scope in scopes:
         counts = []
         for metric in ("branch", "mcdc"):
             hits = [hit for path, results in totals.items() if path.startswith(scope)
@@ -109,18 +123,28 @@ def report(build, out, tests):
             if not any(hits):
                 raise ValueError(f"No {metric} evidence in {scope}")
             counts.append(f"{metric} {sum(hits)}/{len(hits)} ({100 * sum(hits) / len(hits):.2f}%)")
-        summary.append(f"{scope or 'ARM'} " + ", ".join(counts))
+        summary.append(f"{scope or prefix.upper()} " + ", ".join(counts))
     print(*summary, sep="\n")
-    (out / "arm-conditions.txt").write_text("\n".join(summary) + "\n")
+    (out / f"{prefix}-conditions.txt").write_text("\n".join(summary) + "\n")
 
-    if any(not all(results.values()) for results in totals.values()):
+    if vendor:
+        required = {"vTaskSwitchContext", "xTaskIncrementTick", "vTaskSuspend", "vTaskResume",
+                    "xQueueReceive", "xQueueGenericSend", "xEventGroupWaitBits", "xEventGroupSync",
+                    "MPU_xQueueReceiveImpl", "MPU_xEventGroupWaitBitsImpl", "uxListRemove"}
+        if not {"qemu_kernel_QUEUE", "qemu_kernel_EVENTS", "qemu_kernel_SEMAPHORE"} <= set(tests):
+            raise ValueError("Missing syscall test profiles")
+        if required - executed:
+            raise ValueError(f"Missing kernel executions: {sorted(required - executed)}")
+    elif any(not all(results.values()) for results in totals.values()):
         raise ValueError("Incomplete ARM branch or masking MC/DC coverage. See arm-outcomes.csv")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build-qemu"))
-    base = parser.parse_args().build_dir.resolve()
+    parser.add_argument("--freertos", action="store_true", help="Profile FreeRTOS C in separate images")
+    args = parser.parse_args()
+    base = args.build_dir.resolve()
     out = base / "qa"
     os.chdir(ROOT)
     vendor = base / "_deps/freertos_kernel-src"
@@ -131,11 +155,11 @@ def main():
         build = Path(work)
         subprocess.run(["cmake", "-S", ".", "-B", build, "-DTARGET_ARCH=arm-cortex-m",
                         "-DSAFETY_ASIL_D=ON", "-DOPENSAFETY_QEMU_SMOKE=ON", "-DOPENSAFETY_QA=ON",
-                        "-DOPENSAFETY_ARM_COVERAGE=ON",
+                        "-DOPENSAFETY_FREERTOS_COVERAGE=ON" if args.freertos else "-DOPENSAFETY_ARM_COVERAGE=ON",
                         "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake",
                         f"-DFETCHCONTENT_SOURCE_DIR_FREERTOS_KERNEL={vendor}"], check=True)
         subprocess.run(["cmake", "--build", build, "--parallel", "4"], check=True)
-        report(build, out, collect(build))
+        report(build, out, collect(build), vendor if args.freertos else None)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,13 @@ import subprocess
 import sys
 import tempfile
 
-qemu, objcopy, source, fault = sys.argv[1:]
+qemu, objcopy, source, fault = sys.argv[1:5]
+selector = []
+if fault == "SRAM":
+    phase = int(sys.argv[5])
+    if phase not in range(1, 6):
+        raise ValueError("Invalid March phase")
+    selector = ["-device", f"loader,addr=0x3fffc,data={phase},data-len=4"]
 with tempfile.TemporaryDirectory() as work:
     image = pathlib.Path(source)
     if fault == "image":
@@ -18,7 +24,7 @@ with tempfile.TemporaryDirectory() as work:
         image = damaged
     result = subprocess.run([qemu, "-machine", "mps2-an386", "-display", "none",
                              "-monitor", "none", "-serial", "none", "-semihosting-config",
-                             "enable=on,target=native", "-kernel", image],
+                             "enable=on,target=native", "-kernel", image, *selector],
                             capture_output=True, text=True, timeout=10)
     output = result.stdout + result.stderr
     print(output, end="")

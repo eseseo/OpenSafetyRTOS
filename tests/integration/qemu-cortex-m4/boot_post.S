@@ -17,8 +17,18 @@ osr_march_ram:
     cmp r2, r1
     blo 1b
 #ifdef OSR_TEST_RAM_POST
-    str r5, [r0]           /* Wrong word before the first verification pass. */
+    /* Test selector in the unused final word of the AN386 BOOT window. */
+    ldr r6, =0x0003fffc
+    ldr r6, [r6]
 #endif
+
+.macro inject phase, wrong
+#ifdef OSR_TEST_RAM_POST
+    cmp r6, #\phase
+    it eq
+    streq \wrong, [r0]
+#endif
+.endm
 
 .macro march_up expected, next
     mov r2, r0
@@ -39,10 +49,15 @@ osr_march_ram:
     cmp r2, r0
     bhi 1b
 .endm
+    inject 1, r5
     march_up r4, r5
+    inject 2, r4
     march_up r5, r4
+    inject 3, r5
     march_down r4, r5
+    inject 4, r4
     march_down r5, r4
+    inject 5, r5
     mov r2, r0
 1:  ldr r3, [r2], #4
     cmp r3, r4
@@ -70,6 +85,7 @@ post_failure:
     movs r0, #0x20
     bkpt 0xab
 1:  b 1b
+.size osr_march_ram, . - osr_march_ram
 .section .rodata.boot_post,"a",%progbits
 ram_error: .asciz "POST rejected SRAM before scheduler start\n"
 rom_error: .asciz "POST rejected image before scheduler start\n"

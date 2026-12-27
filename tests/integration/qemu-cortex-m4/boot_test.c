@@ -3,6 +3,9 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
+#ifdef OSR_KERNEL_CASES
+#include "kernel_cases.h"
+#endif
 #include "safety_timer.h"
 #include "safety_io.h"
 #include "mpu_monitor.h"
@@ -113,6 +116,9 @@ static volatile union
         safety_channel_storage_t channel;
         uint32_t sender_clock_ms;
         uint32_t progress;
+#ifdef OSR_KERNEL_CASES
+        TaskHandle_t verifier;
+#endif
     } frame;
     uint8_t region[PROBE_REGION_BYTES];
 } shared __attribute__((aligned(PROBE_REGION_BYTES)));
@@ -345,6 +351,9 @@ static void verify_fatal_mpu_reset(void)
 
 static void unprivileged_probe(void *argument)
 {
+#ifdef OSR_KERNEL_CASES
+    osr_kernel_probe(argument, &shared.frame.progress, shared.frame.verifier);
+#endif
     uint32_t control;
     (void)argument;
 
@@ -790,6 +799,15 @@ static void verify_scheduler(void *argument)
 #endif
     osr_switch_run(&monitor.state);
 #endif
+#ifdef OSR_KERNEL_CASES
+    shared.frame.verifier = xTaskGetCurrentTaskHandle();
+    osr_kernel_verify(probe_handle, &shared.frame.progress, argument);
+    if (mps2_mpu_monitor_check(&monitor.state, 20U) != SAFETY_OK || mps2_output_enabled())
+    {
+        osr_boot_test_fail();
+    }
+    finish("FreeRTOS syscall and resume checks passed\n", 0U);
+#endif
     vTaskDelay(10U);
     if ((MPU_CTRL & 1U) == 0U || shared.frame.progress != 2U)
     {
@@ -1035,7 +1053,17 @@ void osr_boot_test_main(void)
     }
     finish("ARM unit checks passed\n", 0U);
 #endif
+#ifdef OSR_KERNEL_CASES
+    void *object = osr_kernel_create();
+    if (object == NULL)
+    {
+        osr_boot_test_fail();
+    }
+#endif
     const TaskParameters_t probe = {
+#ifdef OSR_KERNEL_CASES
+        .pvParameters = object,
+#endif
         .pvTaskCode = unprivileged_probe,
         .pcName = "probe",
         .usStackDepth = sizeof(probe_stack) / sizeof(probe_stack[0]),
@@ -1197,7 +1225,12 @@ void osr_boot_test_main(void)
         || !mps2_mpu_register_task(&probe_tcb, probe_stack, probe.usStackDepth, probe.xRegions)
 #endif
         || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,
-                             NULL, 2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL
+#ifdef OSR_KERNEL_CASES
+                             object,
+#else
+                             NULL,
+#endif
+                             2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL
         || !mps2_mpu_register_task(verifier_storage, verifier_stack, configMINIMAL_STACK_SIZE, NULL))
     {
         osr_boot_test_fail();

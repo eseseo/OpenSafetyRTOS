@@ -4,10 +4,20 @@ from pathlib import Path
 import unittest
 
 from arm_conditions import outcomes
+from arm_instructions import decode
 from vendor_review import baseline_site
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_thumb_decode(self):
+        self.assertEqual(decode("  80b8: d123    bne.n 8102 <fail>"), (0x80b8, 2, "bne.n", 0x8102))
+        self.assertEqual(decode("  1f0: b940    cbnz r0, 204 <f+0x30>"), (0x1f0, 2, "cbnz", 0x204))
+        self.assertEqual(decode("  8100: f000 8040 beq.w 8184 <f>"), (0x8100, 4, "beq.w", 0x8184))
+        self.assertIsNone(decode("  8120: 0000932c .word 0x0000932c"))
+        self.assertIsNone(decode("  8104: f000 f800 bl 8108 <f>")[-1])
+        with self.assertRaises(ValueError):
+            decode("  8100: d1ff bne.n 8102 <next>")
+
     def test_port_declarations(self):
         with tempfile.TemporaryDirectory() as temp:
             vendor = Path(temp)

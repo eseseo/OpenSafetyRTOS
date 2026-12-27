@@ -54,6 +54,10 @@ osr_vectors_end:
 Reset_Handler:
     cpsid i
     ldr r0, =__SRAM_segment_start__
+#ifdef OSR_TEST_RAM_POST
+    mov r1, r0                 /* Empty interval must return without storing. */
+    bl osr_march_ram
+#endif
 #ifdef OSR_COVERAGE
     ldr r1, =__gcov_counters_start
     bl osr_march_ram

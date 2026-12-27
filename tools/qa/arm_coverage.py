@@ -45,7 +45,7 @@ def entries(image):
 
 
 def run_test(command, addresses, work):
-    # The two negative POST tests launch QEMU through post_rejection.py.
+    # The negative POST tests launch QEMU through post_rejection.py.
     index = next(i for i, arg in enumerate(command) if Path(arg).name == "qemu-system-arm")
     trace = work / "exec.log"
     wrapper = work / "trace-qemu"
