@@ -5,6 +5,7 @@
 #include "queue.h"
 #include "semphr.h"
 #include "event_groups.h"
+
 #include "kernel_cases.h"
 #include "mpu_monitor.h"
 
@@ -140,6 +141,7 @@ static void check_denied(void *object)
 #ifdef OSR_KERNEL_QUEUE
     uint32_t value = 99U;
     QueueHandle_t q = object;
+    CHECK(uxQueueMessagesWaiting(q) == 0U && uxQueueSpacesAvailable(q) == 0U);
     CHECK(xQueuePeek(q, &value, 0U) == pdFAIL && value == 99U);
     CHECK(xQueueReceive(q, &value, 0U) == pdFAIL && value == 99U);
     CHECK(xQueueSend(q, &value, 0U) == pdFAIL);
@@ -147,6 +149,8 @@ static void check_denied(void *object)
     CHECK(xSemaphoreTake((SemaphoreHandle_t)object, 0U) == pdFAIL);
 #else
     EventGroupHandle_t group = object;
+    CHECK(xEventGroupWaitBits(group, 1U, pdTRUE, pdTRUE, 0) == 0U);
+    CHECK(xEventGroupSync(group, 2U, 3U, 0) == 0U);
     CHECK(xEventGroupGetBits(group) == 0U);
     CHECK(xEventGroupClearBits(group, 1U) == 0U);
     CHECK(xEventGroupSetBits(group, 2U) == 0U);
@@ -175,6 +179,7 @@ void osr_kernel_probe(void *object, volatile uint32_t *progress, TaskHandle_t ve
         check_unprivileged();
         if (phase == 2U)
         {
+            CHECK(osr_denied_buffers(object));
             check_services(object);
         }
         else
@@ -182,6 +187,9 @@ void osr_kernel_probe(void *object, volatile uint32_t *progress, TaskHandle_t ve
             check_denied(object);
         }
         CHECK(eTaskGetState(verifier) == eInvalid);
+        CHECK(!xTaskNotifyStateClear(verifier));
+        CHECK(!ulTaskNotifyValueClear(verifier, UINT32_MAX));
+        vTaskSuspend(verifier);
         CHECK(xTaskNotifyGive(verifier) == pdFAIL);
         vTaskResume(verifier);
         check_unprivileged();

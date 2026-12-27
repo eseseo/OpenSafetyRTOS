@@ -224,6 +224,17 @@ static void finish(const char *message, uint32_t exit_code)
     }
 }
 
+#ifdef OSR_VENDOR_TICK
+volatile uint32_t *osr_test_tick;
+#endif
+#if defined(OSR_VENDOR_CASES) || defined(OSR_VENDOR_ASSERT) || defined(OSR_VENDOR_PRIORITY)
+void osr_vendor_pass(void) __attribute__((noreturn));
+void osr_vendor_pass(void)
+{
+    finish("FreeRTOS API checks passed\n", 0U);
+}
+#endif
+
 #ifdef OSR_MONITOR_CASES
 void osr_case_pass(void)
 {

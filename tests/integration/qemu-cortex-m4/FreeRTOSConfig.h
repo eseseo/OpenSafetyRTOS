@@ -40,6 +40,10 @@ void mps2_task_created(struct tskTaskControlBlock *task, volatile unsigned long 
                        struct xLIST *delay2, struct xLIST *suspended, volatile unsigned long *bitmap,
                        volatile unsigned long *total, volatile unsigned long *paused);
 /* Expanded inside the pinned single-core tasks.c, where the TCB is complete. */
+#ifdef OSR_VENDOR_TICK
+extern volatile uint32_t *osr_test_tick;
+#define traceTASK_SWITCHED_IN() do { osr_test_tick = &xTickCount; } while (0)
+#endif
 #define traceTASK_CREATE(task) mps2_task_created((task), &(task)->uxPriority, \
     &(task)->xStateListItem, pxReadyTasksLists, &xDelayedTaskList1, &xDelayedTaskList2, \
     &xSuspendedTaskList, &uxTopReadyPriority, &uxCurrentNumberOfTasks, &uxSchedulerSuspended)

@@ -24,7 +24,50 @@ ACL_FAULTS = {"qemu_acl_" + case + "_reset" for case in (
     "update_reference", "update_pregrant", "update_grant", "update_revoke")}
 
 
-def collect(build):
+def verify_assertions(calls, out):
+    """GCC can fold several assertion sites within a function into one call."""
+    with (ROOT / "tools/qa/freertos-guards.csv").open() as stream:
+        expected = {r["test"]: r["function"] for r in csv.DictReader(stream)}
+    if set(expected) != set(calls) or len(expected) != 93:
+        raise ValueError(f"Unexpected assertion suite: {set(expected) ^ set(calls)}")
+    images = {image for image, pc in calls.values()}
+    if len(images) != 1:
+        raise ValueError("Expected one assertion image")
+    symbols = subprocess.check_output(
+        ["arm-none-eabi-addr2line", "-f", "-e", images.pop(), *(pc for _, pc in calls.values())],
+        text=True).splitlines()
+    if len(symbols) != 2 * len(calls):
+        raise ValueError("Incomplete assertion symbolization")
+    with (out / "freertos-guards.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["test", "pc", "function", "debug_location"])
+        for name, symbol, source in zip(calls, symbols[::2], symbols[1::2]):
+            writer.writerow([name, calls[name][1], symbol, source])
+            if symbol.split(".")[0] != expected[name]:
+                raise ValueError(f"{name}: expected {expected[name]}, observed {symbol} at {source}")
+
+
+def verify_vendor_gaps(totals, out):
+    """Track raw misses exactly. Nothing in the review register changes coverage."""
+    with (ROOT / "tools/qa/freertos-gaps.csv").open() as stream:
+        records = list(csv.reader(stream))
+    header, rows = records[0], records[1:]
+    known = {tuple(row[:-1]) for row in rows}
+    if len(known) != len(rows) or any(not row[-1] for row in rows):
+        raise ValueError("Duplicate or unclassified FreeRTOS gap")
+    missing = {(path, *map(str, key)) for path, results in totals.items()
+               for key, hit in results.items() if not hit}
+    counts = {kind: sum(key[3] == kind for results in totals.values() for key in results)
+              for kind in ("branch", "mcdc")}
+    if counts != {"branch": 1064, "mcdc": 1052} or missing != known:
+        raise ValueError(f"Review vendor evidence: {counts}, new {sorted(missing-known)[:5]}, "
+                         f"resolved {sorted(known-missing)[:5]}")
+    with (out / "freertos-gaps.csv").open("w", newline="") as stream:
+        csv.writer(stream).writerows([header, *rows])
+
+
+def collect(build, guard_output=None):
+    calls = {}
     tests = json.loads(subprocess.check_output(
         ["ctest", "--test-dir", build, "--show-only=json-v1"]))["tests"]
     names = set()
@@ -34,6 +77,11 @@ def collect(build):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.returncode:
             raise ValueError(f"{name} failed: {result.stdout[-250:]}")
+        if name.startswith("qemu_assert_"):
+            pcs = re.findall(rb"ASSERT_PC:([0-9a-f]{8})", result.stdout)
+            if len(pcs) != 1:
+                raise ValueError(f"{name}: expected one assertion witness")
+            calls[name] = (test["command"][-1], pcs[0].decode())
         if name in POST:
             continue
         streams = re.findall(rb"GCOV:([0-9a-f]+):END", result.stdout)
@@ -51,6 +99,8 @@ def collect(build):
         raise ValueError(f"Missing scheduler fault profiles: {sorted(SCHED_FAULTS - names)}")
     if ACL_FAULTS - names:
         raise ValueError(f"Missing ACL fault profiles: {sorted(ACL_FAULTS - names)}")
+    if guard_output is not None:
+        verify_assertions(calls, guard_output)
     return sorted(names)
 
 
@@ -141,6 +191,9 @@ def report(build, out, tests, vendor=None):
     (out / f"{prefix}-conditions.txt").write_text("\n".join(summary) + "\n")
 
     if vendor:
+        verify_vendor_gaps(totals, out)
+        if not {"qemu_vendor", "qemu_vendor_priority"} <= set(tests):
+            raise ValueError("Missing vendor scheduling tests")
         required = {"vGrantAccessToKernelObject", "vRevokeAccessToKernelObject",
                     "vTaskSwitchContext", "xTaskIncrementTick", "vTaskSuspend", "vTaskResume",
                     "xQueueReceive", "xQueueGenericSend", "xEventGroupWaitBits", "xEventGroupSync",
@@ -173,7 +226,7 @@ def main():
                         "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake",
                         f"-DFETCHCONTENT_SOURCE_DIR_FREERTOS_KERNEL={vendor}"], check=True)
         subprocess.run(["cmake", "--build", build, "--parallel", "4"], check=True)
-        report(build, out, collect(build), vendor if args.freertos else None)
+        report(build, out, collect(build, out if args.freertos else None), vendor if args.freertos else None)
 
 
 if __name__ == "__main__":

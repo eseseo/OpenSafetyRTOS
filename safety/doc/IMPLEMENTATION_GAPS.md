@@ -133,7 +133,9 @@ Host CTest passed 12 executables. Sixty-six AN386 tests cover scheduler corrupti
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The separate Arm GCC 15.2.1
 QEMU run measured 704/704 branch outcomes and 704/704 masking MC/DC
-condition outcomes across first-party C files. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the AN386 object ACL tests and remaining product policy review. The host tests now exercise early fault recording before state-manager binding,
+condition outcomes across first-party C files. The separate [FreeRTOS C coverage run](FREERTOS_MCDC.md)
+measured 1004/1052 masking MC/DC outcomes. All 48 remaining outcomes are
+retained in the denominator pending independent review. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the AN386 object ACL tests and remaining product policy review. The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification
 hooks, and watchdog missed-cycle saturation.
 

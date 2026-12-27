@@ -29,6 +29,7 @@ if(OPENSAFETY_ARM_COVERAGE OR OPENSAFETY_FREERTOS_COVERAGE)
     set(cov_flags -ftest-coverage -fprofile-arcs -fcondition-coverage -fprofile-info-section -fdata-sections)
 endif()
 if(OPENSAFETY_FREERTOS_COVERAGE)
+    target_compile_definitions(freertos_config INTERFACE OSR_VENDOR_TICK=1)
     target_compile_options(freertos_kernel PRIVATE ${cov_flags})
     # Naked handlers and assembly wrappers must not receive compiler counters.
     target_compile_options(freertos_kernel_port PRIVATE ${cov_flags} -fprofile-filter-files=mpu_wrappers_v2[.]c)
@@ -189,7 +190,7 @@ target_link_libraries(osr_qemu_null_frame PRIVATE opensafety::arch)
 
 foreach(family IN ITEMS QUEUE EVENTS SEMAPHORE)
     add_an386_test(osr_kernel_${family} qemu_kernel_${family})
-    target_sources(osr_kernel_${family} PRIVATE kernel_cases.c)
+    target_sources(osr_kernel_${family} PRIVATE kernel_cases.c vendor_buffers.c)
     target_compile_definitions(osr_kernel_${family} PRIVATE OSR_KERNEL_CASES=1 OSR_KERNEL_${family}=1)
 endforeach()
 
@@ -209,7 +210,7 @@ endforeach()
 function(add_acl_update_case reason)
     set(image osr_acl_update_${reason})
     add_an386_test(${image} qemu_acl_update_${reason}_reset)
-    target_sources(${image} PRIVATE kernel_cases.c)
+    target_sources(${image} PRIVATE kernel_cases.c vendor_buffers.c)
     target_compile_definitions(${image} PRIVATE OSR_KERNEL_CASES=1 OSR_KERNEL_QUEUE=1
         OSR_TEST_ACL_UPDATE=1 ${ARGN})
 endfunction()
@@ -219,3 +220,31 @@ add_acl_update_case(grant OSR_TEST_DROP_GRANT=1)
 target_link_options(osr_acl_update_grant PRIVATE "LINKER:--wrap=vGrantAccessToKernelObject")
 add_acl_update_case(revoke OSR_TEST_DROP_REVOKE=1)
 target_link_options(osr_acl_update_revoke PRIVATE "LINKER:--wrap=vRevokeAccessToKernelObject")
+
+# Isolate raw kernel / negative API tests from the monitored application.
+if(OPENSAFETY_FREERTOS_COVERAGE)
+    add_an386_test(osr_vendor_priority qemu_vendor_priority)
+    target_sources(osr_vendor_priority PRIVATE vendor_priority.c)
+    target_compile_definitions(osr_vendor_priority PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_PRIORITY=1)
+    add_an386_test(osr_vendor qemu_vendor)
+    target_sources(osr_vendor PRIVATE vendor_cases.c)
+    target_link_options(osr_vendor PRIVATE LINKER:--wrap=xTaskCheckForTimeOut LINKER:--wrap=vTaskPlaceOnEventList
+        LINKER:--wrap=vPortEnterCritical LINKER:--wrap=xTaskResumeAll LINKER:--wrap=uxTaskResetEventItemValue)
+    target_compile_definitions(osr_vendor PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_CASES=1)
+
+    # One pristine boot per expected configASSERT. IDs are pinned source lines.
+    add_an386_image(osr_vendor_assert)
+    target_sources(osr_vendor_assert PRIVATE vendor_assert.c)
+    target_compile_definitions(osr_vendor_assert PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_ASSERT=1)
+    target_link_options(osr_vendor_assert PRIVATE LINKER:--wrap=osr_boot_test_fail)
+    file(STRINGS vendor_assert.c guard_lines REGEX "^ +case [0-9]+:")
+    foreach(line IN LISTS guard_lines)
+        string(REGEX MATCH "[0-9]+" id "${line}")
+        add_test(NAME qemu_assert_${id}
+            COMMAND "${QEMU_SYSTEM_ARM}" -machine mps2-an386 -icount shift=3,sleep=off
+            -display none -serial none -monitor none
+            -semihosting-config enable=on,target=native,arg=${id} -kernel $<TARGET_FILE:osr_vendor_assert>)
+        set_tests_properties(qemu_assert_${id} PROPERTIES TIMEOUT 10)
+    endforeach()
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS vendor_assert.c)
+endif()
