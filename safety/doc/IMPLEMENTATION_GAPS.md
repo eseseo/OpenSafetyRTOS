@@ -121,20 +121,19 @@ does not establish MISRA compliance or ASIL-D readiness.
 
 [ARM execution traces and FreeRTOS diagnostics](ARM_VENDOR_QA.md)
 
-Host CTest passed 12 executables. Twenty-two AN386 tests cover HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 962/965 lines,
-416/418 branches and 131/131 MC/DC conditions across the compiled kernel and
+Host CTest passed 12 executables. Thirty AN386 tests cover MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and two POST rejection paths. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
+417/418 branches and 131/131 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The separate Arm GCC 15.2.1
-QEMU run measured 534/578 branch outcomes and 533/578 masking MC/DC
+QEMU run measured 578/578 branch outcomes and 578/578 masking MC/DC
 condition outcomes across first-party C files. See [scope and limits](ARM_VENDOR_QA.md). The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification
 hooks, and watchdog missed-cycle saturation.
 
-Two branch outcomes remain in the measured denominator pending independent review.
+One host branch outcome remains in the denominator pending independent review. The ARM test injects this error using a linker wrapper. The previous RBAR guard ordering and its reachability proof are documented in [ARM QA](ARM_VENDOR_QA.md).
 
 | Function and outcome | Reachability under the current implementation |
 | --- | --- |
-| `region_validate`, low RBAR address bits set after natural alignment passed | An enabled region reaching this check has size at least 32 bytes and a naturally aligned base. Alignment therefore already guarantees bits 0–4 are zero. Smaller regions and misaligned bases return earlier. |
 | `safety_channel_send`, publisher returns an error after sender validation | With the documented immutable channel binding, the slot and local frame pointers are valid and the checked length is copied directly into the frame. These satisfy every parameter check in the current publisher. Reassess if the publisher gains another failure mode. |
 
 To reproduce on macOS with Apple Clang and the matching LLVM tools, run from

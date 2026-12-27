@@ -113,6 +113,9 @@ def report(build, out, tests):
     print(*summary, sep="\n")
     (out / "arm-conditions.txt").write_text("\n".join(summary) + "\n")
 
+    if any(not all(results.values()) for results in totals.values()):
+        raise ValueError("Incomplete ARM branch or masking MC/DC coverage. See arm-outcomes.csv")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

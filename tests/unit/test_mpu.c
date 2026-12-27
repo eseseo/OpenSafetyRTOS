@@ -180,6 +180,11 @@ int main(void)
         {
             bad[i] = regions[i];
         }
+        for (uint32_t bit = 0U; bit < 5U; bit++)
+        {
+            bad[3].base = regions[3].base | (1U << bit);
+            UT_CHECK(safety_mpu_shadow_build(&bad_shadow, bad, ctrl) == SAFETY_ERR_RANGE);
+        }
         bad[3].base = 0x08041000U; /* not aligned to 256 KB */
         UT_CHECK(safety_mpu_shadow_build(&bad_shadow, bad, ctrl) ==
                  SAFETY_ERR_RANGE);

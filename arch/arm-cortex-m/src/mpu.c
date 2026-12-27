@@ -78,11 +78,13 @@ static safety_status_t region_validate(const safety_mpu_region_cfg_t *cfg)
              * Use 64-bit arithmetic so the 4 GB encoding (field 31) works. */
             const uint32_t shift = size_field + 1U;
             const uint64_t size = (uint64_t)1U << shift;
-            if (((uint64_t)cfg->base & (size - 1U)) != 0U)
+            /* Reject RBAR VALID/REGION bits before the wider alignment
+             * check, which also implies these five bits are clear. */
+            if ((cfg->base & ~MPU_RBAR_ADDR_MASK) != 0U)
             {
                 status = SAFETY_ERR_RANGE;
             }
-            else if ((cfg->base & ~MPU_RBAR_ADDR_MASK) != 0U)
+            else if (((uint64_t)cfg->base & (size - 1U)) != 0U)
             {
                 status = SAFETY_ERR_RANGE;
             }

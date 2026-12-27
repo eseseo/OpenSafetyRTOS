@@ -22,6 +22,18 @@ bool mps2_output_enabled(void)
     return (FPGA_LED & 1U) != 0U;
 }
 
+static void watchdog_configure(uint32_t load)
+{
+    WDG_LOCK = WDG_UNLOCK;
+    WDG_LOAD = load;
+    WDG_CTRL = 3U; /* First timeout raises NMI, second requests reset. */
+    WDG_LOCK = 1U;
+    __asm__ volatile("dsb" ::: "memory");
+#ifdef OSR_TEST_WDG_READBACK
+    osr_wdg_after_lock();
+#endif
+}
+
 bool mps2_watchdog_start(uint32_t reset_timeout_ms)
 {
     bool armed = false;
@@ -29,11 +41,7 @@ bool mps2_watchdog_start(uint32_t reset_timeout_ms)
         (WDG_CTRL == 0U))
     {
         const uint32_t load = (reset_timeout_ms * HALF_MS_CLOCKS) - 1U;
-        WDG_LOCK = WDG_UNLOCK;
-        WDG_LOAD = load;
-        WDG_CTRL = 3U; /* First timeout raises NMI, second requests reset. */
-        WDG_LOCK = 1U;
-        __asm__ volatile("dsb" ::: "memory");
+        watchdog_configure(load);
         armed = (WDG_CTRL == 3U) && (WDG_LOAD == load) && (WDG_LOCK == 1U);
     }
     return armed;

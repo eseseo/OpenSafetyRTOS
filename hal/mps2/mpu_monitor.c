@@ -3,7 +3,12 @@
 #include "safety/crc32.h"
 
 #define MPU_REG(address) (*(volatile uint32_t *)(address))
+#ifdef OSR_TEST_MPU_MATRIX
+/* Writable stand-in for the read-only DREGION register in isolated tests. */
+static volatile uint32_t TYPE_REG;
+#else
 #define TYPE_REG MPU_REG(0xE000ED90UL)
+#endif
 #define CTRL_REG MPU_REG(0xE000ED94UL)
 #define SELECT_REG MPU_REG(0xE000ED98UL)
 #define BASE_REG MPU_REG(0xE000ED9CUL)
@@ -176,13 +181,25 @@ void osr_corrupt_mpu_shadow(void)
 }
 #endif
 
-#ifdef OSR_TEST_MPU_STUCK
-void osr_mpu_after_write(uint32_t slot);
+#ifdef OSR_TEST_MPU_MATRIX
+void osr_set_mpu_type(uint32_t value)
+{
+    TYPE_REG = value;
+}
+
+void osr_set_registration_counts(uint32_t registered, uint32_t observed)
+{
+    expected.count = registered;
+    created_count = observed;
+}
 #endif
 
 static region_t read_selected(void)
 {
     region_t region;
+#if defined(OSR_TEST_MPU_MATRIX) && !defined(OSR_TEST_MATRIX_HOOK)
+    osr_before_mpu_read();
+#endif
     region.base = BASE_REG & BASE_MASK;
     region.attr = ATTR_REG;
     return region;
@@ -295,7 +312,7 @@ static safety_status_t check_regions(safety_ss_t *state, uint32_t now_ms, const 
         BASE_REG = target.base;
         ATTR_REG = target.attr;
         __asm__ volatile("dsb\n\tisb" ::: "memory");
-#ifdef OSR_TEST_MPU_STUCK
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MATRIX_HOOK)
         osr_mpu_after_write(i);
 #endif
         const region_t restored = read_selected();

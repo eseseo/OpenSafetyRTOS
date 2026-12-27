@@ -25,4 +25,13 @@ bool mps2_mpu_monitor_init(void);
  * requests reset and returns SAFETY_ERR_STATE if reset returns. */
 safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms);
 uint32_t mps2_mpu_fault_count(uint32_t region);
+#ifdef OSR_TEST_MPU_MATRIX
+void osr_set_mpu_type(uint32_t value);
+void osr_set_registration_counts(uint32_t registered, uint32_t observed);
+void osr_before_mpu_read(void);
+#endif
+#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_MATRIX)
+void osr_mpu_after_write(uint32_t slot);
+#endif
+
 #endif

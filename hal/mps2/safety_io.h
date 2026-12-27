@@ -12,4 +12,8 @@ bool mps2_output_enabled(void);
 bool mps2_watchdog_start(uint32_t reset_timeout_ms);
 void mps2_watchdog_kick(void *ctx);
 bool mps2_watchdog_first_timeout(void);
+#ifdef OSR_TEST_WDG_READBACK
+void osr_wdg_after_lock(void);
+#endif
+
 #endif

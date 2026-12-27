@@ -6,6 +6,9 @@
 #include "safety_timer.h"
 #include "safety_io.h"
 #include "mpu_monitor.h"
+#ifdef OSR_MONITOR_CASES
+#include "monitor_cases.h"
+#endif
 #include "safety/watchdog.h"
 #include "safety/mailbox.h"
 #include "safety/crc32.h"
@@ -214,6 +217,13 @@ static void finish(const char *message, uint32_t exit_code)
     }
 }
 
+#ifdef OSR_MONITOR_CASES
+void osr_case_pass(void)
+{
+    finish("Monitor fault injection checks passed\n", 0U);
+}
+#endif
+
 void osr_boot_test_fail(void)
 {
     finish("OpenSafetyRTOS Cortex-M4 boot failed\n", 1U);
@@ -267,7 +277,6 @@ static volatile bool injection_armed;
 static volatile uint32_t original_attr;
 static volatile uint32_t repair_attempts;
 
-void osr_mpu_after_write(uint32_t slot);
 void osr_mpu_after_write(uint32_t slot)
 {
     /* Verify the real write first, then emulate a bit stuck at zero before
@@ -818,7 +827,9 @@ static void verify_scheduler(void *argument)
 #endif
 #ifdef OSR_TEST_SAVED_MPU
     /* The inactive publisher would reload a corrupted stack on its next dispatch. */
-    if (!mps2_corrupt_saved_stack(&probe_tcb))
+    /* Unknown and running tasks must both be rejected before injection. */
+    if (mps2_corrupt_saved_stack(NULL) || mps2_corrupt_saved_stack(&verifier_tcb) ||
+        !mps2_corrupt_saved_stack(&probe_tcb))
     {
         osr_boot_test_fail();
     }
@@ -1010,6 +1021,10 @@ void osr_boot_test_main(void);
 
 void osr_boot_test_main(void)
 {
+#ifdef OSR_MONITOR_CASES
+    osr_monitor_cases();
+    osr_boot_test_fail();
+#endif
 #ifdef OSR_TEST_HAL_REJECTION
     check_hal_rejection();
 #endif

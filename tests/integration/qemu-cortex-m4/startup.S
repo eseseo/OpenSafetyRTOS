@@ -19,7 +19,11 @@
 .word vPortSVCHandler
 .word osr_boot_test_fail         /* DebugMonitor */
 .word 0
+#ifdef OSR_TEST_MPU_MATRIX
+.word osr_test_pendsv
+#else
 .word xPortPendSVHandler
+#endif
 .word xPortSysTickHandler
 .rept 8
 .word osr_boot_test_fail
