@@ -107,7 +107,8 @@ static size_t vector_bytes(void)
 static StackType_t probe_stack[TASK_STACK_BYTES / sizeof(StackType_t)]
     __attribute__((aligned(TASK_STACK_BYTES)));
 static StaticTask_t probe_tcb;
-static StackType_t verifier_stack[configMINIMAL_STACK_SIZE];
+#define VERIFIER_DEPTH 256U
+static StackType_t verifier_stack[VERIFIER_DEPTH] __attribute__((aligned(1024)));
 static StaticTask_t verifier_tcb;
 static volatile union
 {
@@ -241,7 +242,7 @@ void vApplicationGetIdleTaskMemory(StaticTask_t **tcb, StackType_t **stack,
     static StaticTask_t idle_tcb;
     static StackType_t idle_stack[configMINIMAL_STACK_SIZE];
 
-    if (!mps2_mpu_register_task(&idle_tcb, idle_stack, configMINIMAL_STACK_SIZE, NULL, NULL, 0U))
+    if (!mps2_mpu_register_task(&idle_tcb, idle_stack, configMINIMAL_STACK_SIZE, NULL, NULL, 0U, 0U))
     {
         osr_boot_test_fail();
     }
@@ -274,7 +275,7 @@ static bool peripheral_policy(bool install)
     return valid;
 }
 
-#if defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW) || (defined(OSR_TEST_ACL_FAULT) && !defined(OSR_TEST_ACL_UPDATE))
+#if defined(OSR_TEST_SCHEDULER) || defined(OSR_TEST_MPU_STUCK) || defined(OSR_TEST_MPU_SHADOW) || (defined(OSR_TEST_ACL_FAULT) && !defined(OSR_TEST_ACL_UPDATE))
 #define OSR_FATAL_MPU_TEST
 #endif
 #ifdef OSR_FATAL_MPU_TEST
@@ -318,6 +319,9 @@ static void inject_fatal_mpu_fault(void)
     {
         osr_boot_test_fail();
     }
+#elif defined(OSR_TEST_SCHEDULER)
+    osr_scheduler_inject();
+    __asm__ volatile("dsb" ::: "memory");
 #elif defined(OSR_TEST_ACL_FAULT)
     volatile uint32_t *word = osr_acl_fault_word();
     const uint32_t original = *word;
@@ -1091,23 +1095,23 @@ static void priority_fault(void)
 
 static void check_hal_rejection(void)
 {
-    const configSTACK_DEPTH_TYPE depth = configMINIMAL_STACK_SIZE;
+    const configSTACK_DEPTH_TYPE depth = VERIFIER_DEPTH;
     const MemoryRegion_t regions[portNUM_CONFIGURABLE_REGIONS] = { 0 };
-    if (mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)5U, 0U) ||
-        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)1U, 5U) ||
-        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, NULL, 0U) ||
-        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL, NULL, 1U) ||
-        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)1U, 1U))
+    if (mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)5U, 0U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)1U, 5U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, NULL, 0U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL, NULL, 1U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, regions, (TaskHandle_t)1U, 1U, 2U))
     {
         osr_boot_test_fail();
     }
     if (mps2_mpu_fault_count(8U) != 0U ||
-        mps2_mpu_register_task(NULL, verifier_stack, depth, NULL, NULL, 0U) ||
-        mps2_mpu_register_task(&verifier_tcb, NULL, depth, NULL, NULL, 0U) ||
-        mps2_mpu_register_task(&verifier_tcb, verifier_stack, 0U, NULL, NULL, 0U) ||
-        !mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL, NULL, 0U) ||
-        mps2_mpu_register_task(&verifier_tcb, probe_stack, depth, NULL, NULL, 0U) ||
-        mps2_mpu_register_task(&probe_tcb, verifier_stack, depth, NULL, NULL, 0U))
+        mps2_mpu_register_task(NULL, verifier_stack, depth, NULL, NULL, 0U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, NULL, depth, NULL, NULL, 0U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, verifier_stack, 0U, NULL, NULL, 0U, 2U) ||
+        !mps2_mpu_register_task(&verifier_tcb, verifier_stack, depth, NULL, NULL, 0U, 2U) ||
+        mps2_mpu_register_task(&verifier_tcb, probe_stack, depth, NULL, NULL, 0U, 2U) ||
+        mps2_mpu_register_task(&probe_tcb, verifier_stack, depth, NULL, NULL, 0U, 2U))
     {
         osr_boot_test_fail();
     }
@@ -1336,16 +1340,16 @@ void osr_boot_test_main(void)
 #ifndef OSR_TEST_MPU_SWITCH
         || xTaskCreateRestrictedStatic(&probe, &probe_handle) != pdPASS
         || !mps2_mpu_register_task(&probe_tcb, probe_stack, probe.usStackDepth, probe.xRegions,
-                                   probe_handle, ipc_id)
+                                   probe_handle, ipc_id, probe.uxPriority)
 #endif
-        || xTaskCreateStatic(verify_scheduler, "verify", configMINIMAL_STACK_SIZE,
+        || xTaskCreateStatic(verify_scheduler, "verify", VERIFIER_DEPTH,
 #ifdef OSR_KERNEL_CASES
                              object,
 #else
                              NULL,
 #endif
                              2U | portPRIVILEGE_BIT, verifier_stack, &verifier_tcb) == NULL
-        || !mps2_mpu_register_task(verifier_storage, verifier_stack, configMINIMAL_STACK_SIZE, NULL, NULL, 0U))
+        || !mps2_mpu_register_task(verifier_storage, verifier_stack, VERIFIER_DEPTH, NULL, NULL, 0U, 2U))
     {
         osr_boot_test_fail();
     }

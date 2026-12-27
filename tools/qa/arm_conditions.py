@@ -15,6 +15,10 @@ POST = {"qemu_ram_post_rejection", "qemu_rom_post_rejection", "qemu_march_rom_po
         *(f"qemu_ram_post_rejection_{n}" for n in range(2, 6))}
 
 
+SCHED_FAULTS = {"qemu_sched_" + case + "_reset" for case in (
+    "priority", "dormant", "total", "bitmap", "count", "cursor", "tail", "sentinel",
+    "link", "cycle", "previous", "owner", "container", "wronglist", "missing", "current", "impersonate")}
+
 ACL_FAULTS = {"qemu_acl_" + case + "_reset" for case in (
     "extra", "lost", "privilege", "active", "mode", "reference",
     "update_reference", "update_pregrant", "update_grant", "update_revoke")}
@@ -43,6 +47,8 @@ def collect(build):
         names.add(name)
     if len(names) + len(POST) != len(tests) or not names:
         raise ValueError("Incomplete test set")
+    if SCHED_FAULTS - names:
+        raise ValueError(f"Missing scheduler fault profiles: {sorted(SCHED_FAULTS - names)}")
     if ACL_FAULTS - names:
         raise ValueError(f"Missing ACL fault profiles: {sorted(ACL_FAULTS - names)}")
     return sorted(names)

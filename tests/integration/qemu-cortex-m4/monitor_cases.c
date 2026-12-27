@@ -27,7 +27,7 @@ static void create_task(void)
 {
     REQUIRE(xTaskCreateStatic(never_run, "bound", 128U, NULL, 1U | portPRIVILEGE_BIT,
                               stack, &storage) != NULL);
-    REQUIRE(mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U));
+    REQUIRE(mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U, 1U));
     /* Privileged background mapping only in this pre-scheduler test. */
     CTRL = 5U;
     SYNC();
@@ -60,14 +60,14 @@ void osr_monitor_cases(void)
     /* Replay the notification until the bounded trace buffer fills. */
     for (unsigned i = 1U; i < configPROTECTED_KERNEL_OBJECT_POOL_SIZE; ++i)
     {
-        mps2_task_created(handle);
+        mps2_task_created(handle, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
     }
 #else
     REQUIRE(mps2_mpu_monitor_init());
 #endif
 #endif
     armed = true;
-    mps2_task_created(handle);
+    mps2_task_created(handle, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL);
     armed = false;
     __real_osr_boot_test_fail();
 }
@@ -190,6 +190,10 @@ static void clear_state(void)
 void osr_test_pendsv(void)
 {
     REQUIRE((REG(0xE000ED24UL) & (1UL << 10U)) != 0U);
+    osr_toggle_priority();
+    REQUIRE(mps2_mpu_monitor_check(&state, 96U) == SAFETY_ERR_STATE && resets == 1U);
+    osr_toggle_priority();
+    clear_state();
     xMPU_SETTINGS *settings = xTaskGetMPUSettings(NULL);
     settings->ulAccessControlList[0] ^= 1U;
     REQUIRE(mps2_mpu_monitor_check(&state, 98U) == SAFETY_ERR_STATE && resets == 1U);
@@ -274,10 +278,11 @@ void osr_monitor_cases(void)
     CTRL = 5U;
     SYNC();
     REQUIRE(!mps2_mpu_monitor_init()); /* empty */
-    REQUIRE(!mps2_mpu_register_task(&storage, (StackType_t *)0xffffffe0UL, 16U, NULL, NULL, 0U));
+    REQUIRE(!mps2_mpu_register_task(&storage, (StackType_t *)0xffffffe0UL, 16U, NULL, NULL, 0U, 1U));
+    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U, configMAX_PRIORITIES));
     const uint32_t limit = configPROTECTED_KERNEL_OBJECT_POOL_SIZE;
     osr_set_registration_counts(limit, limit);
-    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U));
+    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U, 1U));
     osr_set_registration_counts(limit + 1U, limit + 1U);
     REQUIRE(!mps2_mpu_monitor_init());
     osr_set_registration_counts(0U, 0U);
@@ -288,6 +293,12 @@ void osr_monitor_cases(void)
     osr_set_registration_counts(1U, 0U);
     REQUIRE(!mps2_mpu_monitor_init());
     osr_set_registration_counts(1U, 1U);
+    osr_toggle_priority();
+    REQUIRE(!mps2_mpu_monitor_init());
+    osr_toggle_priority();
+    osr_toggle_bitmap();
+    REQUIRE(!mps2_mpu_monitor_init());
+    osr_toggle_bitmap();
     xMPU_SETTINGS *settings = xTaskGetMPUSettings(NULL);
     settings->ulAccessControlList[0] ^= 1U;
     REQUIRE(!mps2_mpu_monitor_init());
@@ -306,10 +317,21 @@ void osr_monitor_cases(void)
     SYNC();
     REQUIRE(mps2_mpu_monitor_init());
     REQUIRE(!mps2_mpu_monitor_init());
-    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U));
+    REQUIRE(!mps2_mpu_register_task(&storage, stack, 128U, NULL, NULL, 0U, 1U));
     const uintptr_t base = (uintptr_t)stack;
     const uintptr_t sys = (uintptr_t)settings->xSystemCallStackInfo.ulSystemCallStackBuffer;
     const uintptr_t end = sys + sizeof(settings->xSystemCallStackInfo.ulSystemCallStackBuffer);
+    /* Model an IRQ8 sample after unlink and before pending PendSV runs. */
+    __asm__ volatile("cpsid i" ::: "memory");
+    osr_toggle_bitmap();
+    REG(0xE000ED04UL) = 1UL << 28U;
+    SYNC();
+    REQUIRE(mps2_mpu_monitor_check(&state, 0U) == SAFETY_ERR_MPU_TRANSITION);
+    REG(0xE000ED04UL) = 1UL << 27U;
+    osr_toggle_bitmap();
+    SYNC();
+    __asm__ volatile("cpsie i" ::: "memory");
+    sample_psp(base, true);
     sample_psp(base - 4U, false);
     sample_psp(base, true);
     sample_psp(base + sizeof(stack) - 4U, true);

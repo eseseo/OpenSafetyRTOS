@@ -1051,8 +1051,6 @@ a290fb4da684571a9d26,tasks.c,465,55,misra-c2012-5.5,style,LINK
 a27c3beb9af07ffa80d7,tasks.c,465,55,misra-c2012-5.8,style,LINK
 11cf86dd112de2270ea6,tasks.c,465,55,misra-c2012-8.4,style,LINK
 ce80dc0fc9642f939860,tasks.c,471,0,misra-c2012-2.5,style,CFG
-09080f1c141978e55289,tasks.c,479,31,misra-c2012-8.9,style,LINK
-ae895dbe47bbc3ff690d,tasks.c,480,31,misra-c2012-8.9,style,LINK
 0fa91b767ad53d2cbc93,tasks.c,508,44,misra-c2012-5.9,style,LINK
 668d4168f8cdc60e9730,tasks.c,519,35,misra-c2012-8.9,style,LINK
 2793de6d4831cdb1b443,tasks.c,1297,24,misra-c2012-11.3,style,LAYOUT

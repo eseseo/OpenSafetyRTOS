@@ -51,6 +51,13 @@ sample checks every registered TCB, matches the active TCB to its task or
 system-call stack using PSP, then compares all eight live regions.
 A saved-map mismatch or unrecognized task/stack requests Level 3.
 
+The AN386 monitor also checks each fixed priority against registration,
+the ready bitmap, list structure and unique task membership across ready,
+delayed and suspended lists. The current task must be ready at the highest
+ready priority. See [scheduler fault tests](ARM_VENDOR_QA.md) for assumptions
+and sampling limits. An inconsistent list during SysTick, SVC, a pending
+switch or scheduler suspension shares the one-pass deferral below.
+
 During PendSV the selected TCB, PSP and MPU may describe different tasks.
 One overlapping IRQ8 defers the pass and withholds the watchdog refresh.
 Two consecutive overlaps request Level 3. The 2 ms fixture can therefore
@@ -121,11 +128,11 @@ does not establish MISRA compliance or ASIL-D readiness.
 
 [ARM execution traces and FreeRTOS diagnostics](ARM_VENDOR_QA.md)
 
-Host CTest passed 12 executables. Forty-nine AN386 tests cover ACL corruption and failed permission changes, privileged and unprivileged kernel calls, MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and seven POST rejection cases. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
+Host CTest passed 12 executables. Sixty-six AN386 tests cover scheduler corruption, ACL corruption and failed permission changes, privileged and unprivileged kernel calls, MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and seven POST rejection cases. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
 417/418 branches and 131/131 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The separate Arm GCC 15.2.1
-QEMU run measured 628/628 branch outcomes and 628/628 masking MC/DC
+QEMU run measured 704/704 branch outcomes and 704/704 masking MC/DC
 condition outcomes across first-party C files. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the AN386 object ACL tests and remaining product policy review. The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification
 hooks, and watchdog missed-cycle saturation.

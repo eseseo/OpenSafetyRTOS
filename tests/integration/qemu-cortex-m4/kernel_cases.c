@@ -119,7 +119,7 @@ void osr_kernel_create_witness(void)
     static StackType_t stack[128] __attribute__((aligned(512)));
     CHECK(xTaskCreateStatic(witness, "witness", 128U, NULL, portPRIVILEGE_BIT,
                             stack, &tcb) != NULL);
-    CHECK(mps2_mpu_register_task(&tcb, stack, 128U, NULL, NULL, 0U));
+    CHECK(mps2_mpu_register_task(&tcb, stack, 128U, NULL, NULL, 0U, 0U));
 }
 
 /* Use a nonempty object so that an ordinary empty read cannot pass as denial. */
@@ -217,7 +217,10 @@ void osr_kernel_verify(TaskHandle_t probe, volatile const uint32_t *progress, vo
             }
             seed_object(object);
         }
+        /* The thread-mode test must sample atomically like IRQ8. */
+        taskENTER_CRITICAL();
         CHECK(mps2_mpu_monitor_check(state, phase) == SAFETY_OK);
+        taskEXIT_CRITICAL();
         vTaskResume(probe);
         vTaskSuspend(NULL);
         /* An unauthorized resume would preempt the probe before the witness

@@ -12,12 +12,19 @@
  * by xTaskCreateRestrictedStatic and one optional IPC pool ID (0 = none). */
 bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
                             configSTACK_DEPTH_TYPE depth, const MemoryRegion_t *regions,
-                            TaskHandle_t self, uint32_t ipc_id);
+                            TaskHandle_t self, uint32_t ipc_id, UBaseType_t priority);
 
 /* Privileged single writer, suspended target only. A failed integrity
  * check requests Level 3. Never refresh the reference from a live ACL. */
 bool mps2_acl_set(safety_ss_t *state, TaskHandle_t target, bool grant) PRIVILEGED_FUNCTION;
 
+#ifdef OSR_TEST_SCHEDULER
+void osr_scheduler_inject(void);
+#endif
+#ifdef OSR_TEST_MPU_MATRIX
+void osr_toggle_priority(void);
+void osr_toggle_bitmap(void);
+#endif
 #ifdef OSR_TEST_ACL_FAULT
 volatile uint32_t *osr_acl_fault_word(void);
 #endif
@@ -30,7 +37,7 @@ bool mps2_corrupt_saved_stack(const StaticTask_t *storage);
 bool mps2_mpu_monitor_init(void);
 
 /* Run from the highest-priority safety ISR. SAFETY_ERR_MPU_TRANSITION
- * means PendSV interrupted the sample. Withhold the watchdog checkpoint
+ * means a scheduler transition interrupted the sample. Withhold the watchdog checkpoint
  * and retry on the next tick. Two consecutive deferrals request reset.
  * A repaired mismatch returns SAFETY_ERR_INTEGRITY. A fatal mismatch
  * requests reset and returns SAFETY_ERR_STATE if reset returns. */

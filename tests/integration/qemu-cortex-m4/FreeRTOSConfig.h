@@ -33,8 +33,16 @@
 #define INCLUDE_vTaskDelay                       1
 
 struct tskTaskControlBlock;
-void mps2_task_created(struct tskTaskControlBlock *task);
-#define traceTASK_CREATE(task) mps2_task_created(task)
+struct xLIST_ITEM;
+struct xLIST;
+void mps2_task_created(struct tskTaskControlBlock *task, volatile unsigned long *priority,
+                       struct xLIST_ITEM *item, struct xLIST *ready, struct xLIST *delay1,
+                       struct xLIST *delay2, struct xLIST *suspended, volatile unsigned long *bitmap,
+                       volatile unsigned long *total, volatile unsigned long *paused);
+/* Expanded inside the pinned single-core tasks.c, where the TCB is complete. */
+#define traceTASK_CREATE(task) mps2_task_created((task), &(task)->uxPriority, \
+    &(task)->xStateListItem, pxReadyTasksLists, &xDelayedTaskList1, &xDelayedTaskList2, \
+    &xSuspendedTaskList, &uxTopReadyPriority, &uxCurrentNumberOfTasks, &uxSchedulerSuspended)
 
 void osr_boot_test_fail(void) __attribute__((noreturn));
 #define configASSERT(condition) do { if (!(condition)) { osr_boot_test_fail(); } } while (0)

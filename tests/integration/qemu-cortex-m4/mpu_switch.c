@@ -198,7 +198,7 @@ void osr_switch_create(void)
         };
         TaskHandle_t task;
         if (xTaskCreateRestrictedStatic(&params, &task) != pdPASS ||
-            !mps2_mpu_register_task(&tcbs[id], stacks[id], params.usStackDepth, params.xRegions, task, 0U))
+            !mps2_mpu_register_task(&tcbs[id], stacks[id], params.usStackDepth, params.xRegions, task, 0U, params.uxPriority))
         {
             osr_boot_test_fail();
         }

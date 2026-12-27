@@ -117,6 +117,15 @@ the configured policy on each safety check, including during PendSV.
 A mismatch or failed update requests Level 3. See the [fault tests and timing
 assumptions](safety/doc/ARM_VENDOR_QA.md) before adapting the profile.
 
+### AN386 scheduler integrity
+
+Pass each fixed priority without the privilege flag as the last argument to
+`mps2_mpu_register_task`, including priority zero for idle. The monitor checks
+TCB priorities, ready queues and bitmap, delayed and suspended list membership,
+and the running task against the highest ready priority and PSP. A stable
+mismatch requests Level 3. See the [17 injection tests and transition
+limits](safety/doc/ARM_VENDOR_QA.md) for the static single-core profile.
+
 ### Mailbox: Controlled Cross-Partition Communication
 
 When QM must pass data to SafetyFunction, it writes to a dedicated Mailbox region. SafetyFunction never blindly trusts that data — three-stage validation (CRC-32 → freshness → range), implemented in [`kernel/safety/src/mailbox.c`](kernel/safety/src/mailbox.c):

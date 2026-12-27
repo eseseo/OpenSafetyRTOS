@@ -64,7 +64,7 @@ Q062,hal/mps2/mpu_monitor.c:10:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.
 Q063,hal/mps2/mpu_monitor.c:6:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define TYPE_REG MPU_REG(0xE000ED90UL)
 Q064,hal/mps2/mpu_monitor.c:7:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define CTRL_REG MPU_REG(0xE000ED94UL)
 Q065,hal/mps2/mpu_monitor.c:8:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define SELECT_REG MPU_REG(0xE000ED98UL)
-Q066,hal/mps2/mpu_monitor.c:14:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define PENDSV_ACTIVE (MPU_REG(0xE000ED24UL) & (1UL << 10U))
+Q066,hal/mps2/mpu_monitor.c:14:0,misra-c2012-11.4,D01,MMIO,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define SHCSR_REG MPU_REG(0xE000ED24UL)
 Q067,hal/mps2/mpu_monitor.c:61:21,misra-c2012-12.1,FIX,grouping,-
 Q068,hal/mps2/mpu_monitor.c:61:36,misra-c2012-12.1,FIX,grouping,-
 Q069,hal/mps2/mpu_monitor.c:61:53,misra-c2012-12.1,FIX,grouping,-
@@ -187,8 +187,9 @@ Q185,hal/mps2/safety_timer.c:25:6,misra-c2012-8.7,FP4,boot_test.c,"hal/mps2/safe
 Q186,hal/mps2/safety_timer.c:49:10,misra-c2012-8.7,FP4,boot_test.c,hal/mps2/safety_timer.c | misra-c2012-8.7 | uint32_t mps2_safety_timer_now_ms(void)
 Q187,hal/mps2/safety_timer.c:55:6,misra-c2012-8.7,FP4,startup.S,hal/mps2/safety_timer.c | misra-c2012-8.7 | void Timer0_Handler(void)
 N001,-,misra-c2012-20.7,FP2,enumerator name,"kernel/safety/include/safety/safety_types.h | misra-c2012-20.7 | #define SAFETY_STATIC_ASSERT(cond, name) \"
-N002,-,misra-c2012-8.7,FP4,tasks.c traceTASK_CREATE,hal/mps2/mpu_monitor.c | misra-c2012-8.7 | void mps2_task_created(TaskHandle_t task)
+N002,-,misra-c2012-8.7,FP4,tasks.c traceTASK_CREATE,"hal/mps2/mpu_monitor.c | misra-c2012-8.7 | void mps2_task_created(TaskHandle_t task, volatile UBaseType_t *priority,"
 N003,-,misra-c2012-11.4,D02,FreeRTOS v2 external pool index,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t id = (uintptr_t)self;
 N004,-,misra-c2012-17.3,FP1,PRIMASK restore and barriers,"hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile(""dsb\n\tmsr primask, %0\n\tisb"" :: ""r""(mask) : ""memory"");"
 N005,-,misra-c2012-17.3,FP1,PRIMASK save and interrupt mask,"hal/mps2/mpu_monitor.c | misra-c2012-17.3 | __asm__ volatile(""mrs %0, primask\n\tcpsid i"" : ""=r""(mask) :: ""memory"");"
 N006,-,misra-c2012-8.7,FP4,kernel_cases.c and boot_test.c,"hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_acl_set(safety_ss_t *state, TaskHandle_t target, bool grant)"
+N007,-,misra-c2012-11.4,D01,SCB ICSR pending switch read,hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define ICSR_REG MPU_REG(0xE000ED04UL)

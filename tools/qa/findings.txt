@@ -27,8 +27,9 @@ arch/arm-cortex-m/src/mpu.c | misra-c2012-8.7 | safety_status_t safety_mpu_shado
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define ATTR_REG MPU_REG(0xE000EDA0UL)
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define BASE_REG MPU_REG(0xE000ED9CUL)
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define CTRL_REG MPU_REG(0xE000ED94UL)
-hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define PENDSV_ACTIVE (MPU_REG(0xE000ED24UL) & (1UL << 10U))
+hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define ICSR_REG MPU_REG(0xE000ED04UL)
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define SELECT_REG MPU_REG(0xE000ED98UL)
+hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define SHCSR_REG MPU_REG(0xE000ED24UL)
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | #define TYPE_REG MPU_REG(0xE000ED90UL)
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t id = (uintptr_t)self;
 hal/mps2/mpu_monitor.c | misra-c2012-11.4 | const uintptr_t start = (uintptr_t)stack;
@@ -42,7 +43,7 @@ hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_mpu_monitor_init(void)
 hal/mps2/mpu_monitor.c | misra-c2012-8.7 | bool mps2_mpu_register_task(const StaticTask_t *tcb, StackType_t *stack,
 hal/mps2/mpu_monitor.c | misra-c2012-8.7 | safety_status_t mps2_mpu_monitor_check(safety_ss_t *state, uint32_t now_ms)
 hal/mps2/mpu_monitor.c | misra-c2012-8.7 | uint32_t mps2_mpu_fault_count(uint32_t region)
-hal/mps2/mpu_monitor.c | misra-c2012-8.7 | void mps2_task_created(TaskHandle_t task)
+hal/mps2/mpu_monitor.c | misra-c2012-8.7 | void mps2_task_created(TaskHandle_t task, volatile UBaseType_t *priority,
 hal/mps2/safety_io.c | misra-c2012-11.4 | #define FPGA_LED REGISTER(0x40028000UL)
 hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_CLEAR REGISTER(0x4000800CUL)
 hal/mps2/safety_io.c | misra-c2012-11.4 | #define WDG_CTRL REGISTER(0x40008008UL)

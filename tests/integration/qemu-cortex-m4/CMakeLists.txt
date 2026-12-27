@@ -193,6 +193,12 @@ foreach(family IN ITEMS QUEUE EVENTS SEMAPHORE)
     target_compile_definitions(osr_kernel_${family} PRIVATE OSR_KERNEL_CASES=1 OSR_KERNEL_${family}=1)
 endforeach()
 
+foreach(reason IN ITEMS priority dormant total bitmap count cursor tail sentinel
+                        link cycle previous owner container wronglist missing current impersonate)
+    add_an386_test(osr_sched_${reason} qemu_sched_${reason}_reset)
+    target_compile_definitions(osr_sched_${reason} PRIVATE OSR_TEST_SCHEDULER=1 OSR_SCHED_${reason}=1)
+endforeach()
+
 set(acl_fault 0)
 foreach(reason IN ITEMS extra lost privilege active mode reference)
     math(EXPR acl_fault "${acl_fault} + 1")
