@@ -42,7 +42,27 @@ void mps2_task_created(struct tskTaskControlBlock *task, volatile unsigned long 
 /* Expanded inside the pinned single-core tasks.c, where the TCB is complete. */
 #ifdef OSR_VENDOR_TICK
 extern volatile uint32_t *osr_test_tick;
-#define traceTASK_SWITCHED_IN() do { osr_test_tick = &xTickCount; } while (0)
+extern volatile unsigned long *osr_test_ready, *osr_test_count;
+extern volatile int8_t *osr_test_rx, *osr_test_tx;
+extern int8_t **osr_test_head;
+extern struct tskTaskControlBlock **osr_test_holder;
+/* Only the last statically created queue is targeted by these fixtures. */
+#define traceQUEUE_CREATE(q) do { \
+    osr_test_rx = &(q)->cRxLock; \
+    osr_test_tx = &(q)->cTxLock; \
+    osr_test_head = &(q)->pcHead; \
+    osr_test_holder = &(q)->u.xSemaphore.xMutexHolder; \
+} while (0)
+extern volatile uint8_t *osr_test_notification;
+extern struct xLIST_ITEM *osr_test_event, *osr_test_state;
+#define traceTASK_SWITCHED_IN() do { \
+    osr_test_tick = &xTickCount; \
+    osr_test_count = &uxCurrentNumberOfTasks; \
+    osr_test_ready = &uxTopReadyPriority; \
+    osr_test_notification = &pxCurrentTCB->ucNotifyState[0]; \
+    osr_test_state = &pxCurrentTCB->xStateListItem; \
+    osr_test_event = &pxCurrentTCB->xEventListItem; \
+} while (0)
 #endif
 #define traceTASK_CREATE(task) mps2_task_created((task), &(task)->uxPriority, \
     &(task)->xStateListItem, pxReadyTasksLists, &xDelayedTaskList1, &xDelayedTaskList2, \

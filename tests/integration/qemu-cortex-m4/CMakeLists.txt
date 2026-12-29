@@ -112,6 +112,19 @@ target_compile_definitions(osr_qemu_reset_history PRIVATE OSR_TEST_RESET_HISTORY
 add_an386_test(osr_qemu_mailbox_protocol qemu_mailbox_protocol)
 target_compile_definitions(osr_qemu_mailbox_protocol PRIVATE OSR_TEST_MAILBOX_PROTOCOL=1)
 
+set(port_guard 0)
+foreach(reason IN ITEMS critical end priority grouping)
+    math(EXPR port_guard "${port_guard} + 1")
+    add_an386_test(osr_port_${reason} qemu_port_${reason})
+    target_sources(osr_port_${reason} PRIVATE port_guard.c)
+    target_compile_definitions(osr_port_${reason} PRIVATE OSR_ARM_UNIT=1 OSR_PORT_TEST=1 OSR_PORT_GUARD=${port_guard})
+    target_link_options(osr_port_${reason} PRIVATE LINKER:--wrap=osr_boot_test_fail)
+endforeach()
+
+add_an386_test(osr_port_fp qemu_port_fp)
+target_sources(osr_port_fp PRIVATE port_fp.c)
+target_compile_definitions(osr_port_fp PRIVATE OSR_ARM_UNIT=1 OSR_PORT_TEST=1)
+
 add_an386_test(osr_qemu_mpu_switch qemu_mpu_task_switch)
 target_compile_definitions(osr_qemu_mpu_switch PRIVATE OSR_TEST_MPU_SWITCH=1)
 target_sources(osr_qemu_mpu_switch PRIVATE mpu_switch.c)
@@ -223,6 +236,9 @@ target_link_options(osr_acl_update_revoke PRIVATE "LINKER:--wrap=vRevokeAccessTo
 
 # Isolate raw kernel / negative API tests from the monitored application.
 if(OPENSAFETY_FREERTOS_COVERAGE)
+    add_an386_test(osr_vendor_cursor qemu_vendor_cursor)
+    target_sources(osr_vendor_cursor PRIVATE vendor_cursor.c)
+    target_compile_definitions(osr_vendor_cursor PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_CASES=1)
     add_an386_test(osr_vendor_priority qemu_vendor_priority)
     target_sources(osr_vendor_priority PRIVATE vendor_priority.c)
     target_compile_definitions(osr_vendor_priority PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_PRIORITY=1)

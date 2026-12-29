@@ -28,7 +28,7 @@ def verify_assertions(calls, out):
     """GCC can fold several assertion sites within a function into one call."""
     with (ROOT / "tools/qa/freertos-guards.csv").open() as stream:
         expected = {r["test"]: r["function"] for r in csv.DictReader(stream)}
-    if set(expected) != set(calls) or len(expected) != 93:
+    if set(expected) != set(calls) or len(expected) != 103:
         raise ValueError(f"Unexpected assertion suite: {set(expected) ^ set(calls)}")
     images = {image for image, pc in calls.values()}
     if len(images) != 1:
@@ -192,7 +192,7 @@ def report(build, out, tests, vendor=None):
 
     if vendor:
         verify_vendor_gaps(totals, out)
-        if not {"qemu_vendor", "qemu_vendor_priority"} <= set(tests):
+        if not {"qemu_vendor", "qemu_vendor_priority", "qemu_vendor_cursor", "qemu_port_fp"} <= set(tests):
             raise ValueError("Missing vendor scheduling tests")
         required = {"vGrantAccessToKernelObject", "vRevokeAccessToKernelObject",
                     "vTaskSwitchContext", "xTaskIncrementTick", "vTaskSuspend", "vTaskResume",

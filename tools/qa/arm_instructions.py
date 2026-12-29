@@ -12,7 +12,16 @@ import tempfile
 from arm_coverage import TRACE
 
 BOOT = {"Reset_Handler": "startup.S", "osr_march_ram": "boot_post.S"}
+PORT_GUARDS = {
+    "qemu_port_critical": "vPortExitCritical",
+    "qemu_port_end": "vPortEndScheduler",
+    "qemu_port_priority": "vPortValidateInterruptPriority",
+    "qemu_port_grouping": "vPortValidateInterruptPriority",
+}
 TESTS = {
+    **{test: {function} for test, function in PORT_GUARDS.items()},
+    "qemu_port_fp": {"xPortPendSVHandler", "vSystemCallEnter", "vSystemCallExit", "vSVCHandler_C",
+                     "vPortSwitchToUserMode", "xIsPrivileged", "vResetPrivilege", "vPortValidateInterruptPriority"},
     "qemu_cortex_m4_boot": {"Reset_Handler", "osr_march_ram", "xPortPendSVHandler",
                             "vPortSVCHandler", "prvRestoreContextOfFirstTask",
                             "MPU_vTaskDelay", "vSystemCallEnter", "vSystemCallExit"},
@@ -119,6 +128,7 @@ def main():
     out = build / "qa"
     out.mkdir(exist_ok=True)
     totals = {}
+    locations = {}
     variants = {}
     with (out / "arm-instructions.csv").open("w", newline="") as stream:
         writer = csv.writer(stream)
@@ -134,6 +144,22 @@ def main():
             labels, spans, blocks = inventory(image, test)
             with tempfile.TemporaryDirectory() as directory:
                 hits, edges = trace(cmd, spans, Path(directory))
+            if test in PORT_GUARDS:
+                # An arbitrary assertion elsewhere must not satisfy the test.
+                code = subprocess.check_output(["arm-none-eabi-objdump",
+                                                "--disassemble=" + PORT_GUARDS[test], image], text=True)
+                calls = {row[0] for line in code.splitlines()
+                         if "<__wrap_osr_boot_test_fail>" in line and (row := decode(line))}
+                if not calls.intersection(hits):
+                    raise ValueError(f"{test} missed its port assertion")
+            if test == "qemu_port_fp":
+                for function, prefix, count in (("xPortPendSVHandler", ("vldm", "vstm"), 6),
+                                                ("vSystemCallEnter", ("vpush", "vpop"), 2),
+                                                ("vSystemCallExit", ("vpush", "vpop"), 2)):
+                    fp = {pc for (_, name, _), rows in blocks.items() if name == function
+                          for pc, _, op, _ in rows if op.startswith(prefix)}
+                    if len(fp) != count or not fp <= hits:
+                        raise ValueError(f"Missing extended-frame instructions in {function}: {fp - hits}")
             if test.startswith("qemu_ram_post_rejection"):
                 phase = int(cmd[-1])
                 checks = sorted(pc for rows in blocks.values() for pc, _, _, target in rows
@@ -157,7 +183,16 @@ def main():
                     for kind, dest, hit in outcomes:
                         key = (source, name, version, pc - rows[0][0], kind)
                         totals[key] = totals.get(key, False) or hit
+                        locations.setdefault(key, (op, test, digest, hex(pc), dest))
                         writer.writerow([test, digest, source, name, version, hex(pc), op, kind, dest, int(hit)])
+    # A miss in one image may be covered by the same layout elsewhere.
+    with (out / "arm-instruction-gaps.csv").open("w", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["source", "function", "layout", "offset", "kind", "mnemonic",
+                         "example_test", "input_sha256", "pc", "destination"])
+        for key, observed in sorted(totals.items()):
+            if not observed:
+                writer.writerow([*key, *locations[key]])
     summary = []
     for source in sorted(set(BOOT.values()) | {"port.c", "mpu_wrappers_v2_asm.c", "fault_handlers.c"}):
         pcs = [hit for key, hit in totals.items() if key[0] == source and key[-1] == "pc"]

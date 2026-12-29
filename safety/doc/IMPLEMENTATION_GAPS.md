@@ -128,13 +128,13 @@ does not establish MISRA compliance or ASIL-D readiness.
 
 [ARM execution traces and FreeRTOS diagnostics](ARM_VENDOR_QA.md)
 
-Host CTest passed 12 executables. Sixty-six AN386 tests cover scheduler corruption, ACL corruption and failed permission changes, privileged and unprivileged kernel calls, MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and seven POST rejection cases. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
+Host CTest passed 12 executables. Seventy-one AN386 tests cover scheduler corruption, ACL corruption and failed permission changes, privileged and unprivileged kernel calls, MPU stack bounds, registration guards, repeated PendSV sampling, watchdog readback, synthetic null frames, injected publish failures, HAL input and IRQ priority rejection, the target MPU backend and HardFault reset, boot, uncreated task rejection, interrupt-table relocation, permanent stalls, peripheral isolation, mailbox protocol faults, repeated watchdog resets, A/B/A MPU and DMA checks, region repair, failed repair readback, shadow corruption, control-register mismatch, late checkpoint completion, clock drift, BOD journal recovery and seven POST rejection cases. Apple LLVM 21.0.0 host instrumentation at -O0 measured 965/965 lines,
 417/418 branches and 131/131 MC/DC conditions across the compiled kernel and
 architecture sources. ARM-only code, HAL, assembly, FreeRTOS and integration
 firmware are outside those host figures. The separate Arm GCC 15.2.1
 QEMU run measured 704/704 branch outcomes and 704/704 masking MC/DC
 condition outcomes across first-party C files. The separate [FreeRTOS C coverage run](FREERTOS_MCDC.md)
-measured 1004/1052 masking MC/DC outcomes. All 48 remaining outcomes are
+measured 1035/1052 masking MC/DC outcomes. All 17 remaining outcomes are
 retained in the denominator pending independent review. See [scope and limits](ARM_VENDOR_QA.md) for separate FreeRTOS C and Thumb results and the AN386 object ACL tests and remaining product policy review. The host tests now exercise early fault recording before state-manager binding,
 MPU shadow rejection and disabled slots, optional MPU barrier and notification
 hooks, and watchdog missed-cycle saturation.

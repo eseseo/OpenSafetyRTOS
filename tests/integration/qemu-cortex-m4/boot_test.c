@@ -226,8 +226,14 @@ static void finish(const char *message, uint32_t exit_code)
 
 #ifdef OSR_VENDOR_TICK
 volatile uint32_t *osr_test_tick;
+volatile unsigned long *osr_test_ready, *osr_test_count;
+volatile int8_t *osr_test_rx, *osr_test_tx;
+int8_t **osr_test_head;
+struct tskTaskControlBlock **osr_test_holder;
+volatile uint8_t *osr_test_notification;
+struct xLIST_ITEM *osr_test_event, *osr_test_state;
 #endif
-#if defined(OSR_VENDOR_CASES) || defined(OSR_VENDOR_ASSERT) || defined(OSR_VENDOR_PRIORITY)
+#if defined(OSR_VENDOR_CASES) || defined(OSR_VENDOR_ASSERT) || defined(OSR_VENDOR_PRIORITY) || defined(OSR_PORT_TEST)
 void osr_vendor_pass(void) __attribute__((noreturn));
 void osr_vendor_pass(void)
 {

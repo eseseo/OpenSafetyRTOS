@@ -15,6 +15,11 @@ void __real_osr_boot_test_fail(void) __attribute__((noreturn));
 void __wrap_osr_boot_test_fail(void) __attribute__((noreturn));
 void osr_vendor_pass(void) __attribute__((noreturn));
 static volatile BaseType_t armed;
+static unsigned scheduled;
+static EventGroupHandle_t events;
+static volatile uint8_t *notification;
+static ListItem_t *event_item;
+void osr_vendor_irq(void);
 static StackType_t stack[256] __attribute__((aligned(1024)));
 static StaticTask_t tcb;
 
@@ -22,7 +27,8 @@ void __wrap_osr_boot_test_fail(void)
 {
     unsigned ipsr;
     __asm__ volatile("mrs %0, ipsr" : "=r"(ipsr));
-    if (armed && ipsr == 0)
+    const unsigned expected = (scheduled == 8233 || scheduled == 8367) ? 25U : 0U;
+    if (armed && ipsr == expected)
     {
         armed = pdFALSE;
         /* Recover the Thumb call site, not the vector or the failure sink. */
@@ -62,7 +68,6 @@ static unsigned selection(void)
     return op == 0 ? id : 0;
 }
 
-static unsigned scheduled;
 static QueueHandle_t target;
 static TaskHandle_t waiter;
 static uint8_t byte;
@@ -70,11 +75,52 @@ static uint8_t byte;
 static void high_priority(void *arg)
 {
     (void)arg;
-    if (scheduled == 2264)
+    notification = osr_test_notification;
+    event_item = osr_test_event;
+    if (scheduled == 1319 || scheduled == 1360 || scheduled == 1490 || scheduled == 2120)
+    {
+        taskENTER_CRITICAL();
+        if (*osr_test_rx != -1 || *osr_test_tx != -1 || *osr_test_count != 4)
+        {
+            __real_osr_boot_test_fail();
+        }
+        if (scheduled == 1360)
+        {
+            /* A zero-size queue with a false mutex tag and an owner. */
+            *osr_test_head = NULL;
+            *osr_test_holder = waiter;
+        }
+        else
+        {
+            /* Dual fault. Reaching the signed counter guard also requires
+             * an impossible task count in this four-task profile. */
+            *osr_test_count = 128;
+            if (scheduled == 2120) { *osr_test_rx = INT8_MAX; }
+            else { *osr_test_tx = INT8_MAX; }
+        }
+        armed = pdTRUE;
+        switch (scheduled)
+        {
+        case 1319: xQueueSendFromISR(target, &byte, NULL); break;
+        case 1360: xQueueGiveFromISR(target, NULL); break;
+        case 1490: xQueueGiveFromISR(target, NULL); break;
+        case 2120: xQueueReceiveFromISR(target, &byte, NULL); break;
+        default: break;
+        }
+    }
+    else if (scheduled == 669)
+    {
+        (void)xEventGroupWaitBits(events, 1, pdTRUE, pdTRUE, portMAX_DELAY);
+    }
+    else if (scheduled == 4860)
+    {
+        vTaskDelay(1000);
+    }
+    else if (scheduled == 2264)
     {
         (void)xQueueSend(target, &byte, portMAX_DELAY);
     }
-    else if (scheduled == 2265)
+    else if (scheduled == 2265 || scheduled == 5273 || scheduled == 8094 || scheduled == 8233 || scheduled == 8367)
     {
         (void)xQueueReceive(target, &byte, portMAX_DELAY);
     }
@@ -93,17 +139,70 @@ static void high_priority(void *arg)
     __real_osr_boot_test_fail();
 }
 
+void osr_vendor_irq(void)
+{
+    switch (scheduled)
+    {
+    case 8233: xTaskNotifyFromISR(waiter, 1, eSetBits, NULL); break;
+    case 8367: vTaskNotifyGiveFromISR(waiter, NULL); break;
+    default: break;
+    }
+    __real_osr_boot_test_fail();
+}
+
 static void low_priority(void *arg)
 {
     (void)arg;
-    if (scheduled != 2264 && scheduled != 2265)
+    if (scheduled == 3317 || scheduled == 8079 || scheduled == 8222)
     {
         for (;;) { taskYIELD(); }
     }
     if (eTaskGetState(waiter) != eBlocked) { __real_osr_boot_test_fail(); }
+    if (scheduled == 8094 || scheduled == 8233 || scheduled == 8367)
+    {
+        /* V11.3.1 tasks.c:114. A queue waiter cannot also await a notification. */
+        if (!notification || *notification != 0 || !event_item || !event_item->pxContainer)
+        {
+            __real_osr_boot_test_fail();
+        }
+        *notification = 1;
+        if (*notification != 1) { __real_osr_boot_test_fail(); }
+        if (scheduled != 8094)
+        {
+            *(volatile uint8_t *)0xe000e409UL = 0xa0;
+            *(volatile uint32_t *)0xe000e100UL = 1U << 9;
+            armed = pdTRUE;
+            *(volatile uint32_t *)0xe000e200UL = 1U << 9;
+            __asm__ volatile("dsb\n isb" ::: "memory");
+            __real_osr_boot_test_fail();
+        }
+    }
+    taskENTER_CRITICAL();
     armed = pdTRUE;
     switch (scheduled)
     {
+    case 669:
+    {
+        List_t *list = event_item->pxContainer;
+        if (!list || list->uxNumberOfItems != 1 || list->xListEnd.pxNext != event_item)
+        {
+            __real_osr_boot_test_fail();
+        }
+        list->xListEnd.pxNext = (ListItem_t *)&list->xListEnd;
+        vEventGroupDelete(events);
+        break;
+    }
+    case 4860:
+        /* Seed a rollover with a live waiter still in the old delay list. */
+        *osr_test_tick = portMAX_DELAY;
+        (void)xTaskIncrementTick();
+        break;
+    case 5273:
+        if ((*osr_test_ready & 4U) != 0) { __real_osr_boot_test_fail(); }
+        *osr_test_ready |= 4U;
+        vTaskSwitchContext();
+        break;
+    case 8094: xTaskNotifyGive(waiter); break;
     case 2264: vQueueDelete(target); break;
     case 2265: vQueueDelete(target); break;
     default: break;
@@ -127,7 +226,11 @@ static void scheduler_guard(unsigned id)
     }
     vTaskSuspend(NULL);
     scheduled = id;
-    target = xQueueCreateStatic(1, 1, &storage, &control);
+    static StaticEventGroup_t control_bits;
+    events = xEventGroupCreateStatic(&control_bits);
+    if (id == 1360 || id == 1490) { target = xQueueCreateStatic(1, 0, NULL, &control); }
+    else { target = xQueueCreateStatic(1, 1, &storage, &control); }
+    if (id == 2120 && !xQueueSend(target, &byte, 0)) { __real_osr_boot_test_fail(); }
     if (id == 2264 && !xQueueSend(target, &byte, 0)) { __real_osr_boot_test_fail(); }
     waiter = xTaskCreateStatic(high_priority, "waiter", 256, NULL, portPRIVILEGE_BIT | 2, stack, &tcb);
     if (!waiter || !xTaskCreateStatic(low_priority, "other", 256, NULL, portPRIVILEGE_BIT | 1,
@@ -156,7 +259,9 @@ int main(void)
     vListInitialiseItem(&item);
     vListInsertEnd(&list, &item);
     const unsigned id = selection();
-    if (id == 2264 || id == 2265 || id == 3317 || id == 8079 || id == 8222)
+    if (id == 1319 || id == 1360 || id == 1490 || id == 2120 ||
+        id == 2264 || id == 2265 || id == 3317 || id == 8079 || id == 8222 ||
+        id == 669 || id == 4860 || id == 5273 || id == 8094 || id == 8233 || id == 8367)
     {
         scheduler_guard(id);
     }

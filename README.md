@@ -305,10 +305,10 @@ open findings. Review the [individual dispositions and deviation requests](safet
 and [scope and review procedure](safety/doc/IMPLEMENTATION_GAPS.md#static-analysis)
 for exclusions and the distinction between regression and release checks.
 
-The [FreeRTOS coverage review](safety/doc/FREERTOS_MCDC.md) records 1004/1052
-masking MC/DC outcomes in five pinned C files. The 48 outstanding outcomes
+The [FreeRTOS coverage review](safety/doc/FREERTOS_MCDC.md) records 1035/1052
+masking MC/DC outcomes in five pinned C files. The 17 outstanding outcomes
 remain in the denominator. CI checks the exact gaps and verifies the failing
-function in each of 93 isolated assertion tests.
+function in each of 103 isolated assertion tests.
 
 ### Configured safety channels
 

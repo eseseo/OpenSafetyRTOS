@@ -29,7 +29,7 @@
 .word osr_boot_test_fail
 .endr
 .word Timer0_Handler
-#if defined(OSR_VENDOR_CASES) || defined(OSR_VENDOR_PRIORITY)
+#if defined(OSR_VENDOR_CASES) || defined(OSR_VENDOR_PRIORITY) || defined(OSR_VENDOR_ASSERT) || defined(OSR_PORT_TEST)
 .word osr_vendor_irq
 #elif defined(OSR_TEST_BROWNOUT)
 .word osr_bod_interrupt
