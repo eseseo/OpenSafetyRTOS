@@ -14,8 +14,8 @@ CPU 포트의 naked 함수, 어셈블리, 비활성 구성 및 헤더 전체에 
 `python3 tools/qa/arm_conditions.py --freertos`로 별도 계측 이미지만 재생성할 수 있다.
 Arm GCC와 같은 배포판의 gcov, gcov-tool, addr2line을 PATH에 둔다.
 
-- 일반 시험 71개와 별도 이미지의 스케줄링 및 내부 상태 시험 3개, 단언문 시험 103개를 실행한다.
-  177개 중 프로파일 덤프 전 종료하는 POST 거부 7개를 빼고 170개를 병합한다.
+- 일반 시험 74개와 별도 이미지의 스케줄링 및 내부 상태 시험 3개, 단언문 시험 103개를 실행한다.
+  180개 중 프로파일 덤프 전 종료하는 POST 거부 7개를 빼고 173개를 병합한다.
 - [원장](../../tools/qa/freertos-gaps.csv)의 각 행은 파일·함수·그래프·행·종류·인덱스·조건 방향을
   지정한다. GCC가 표현식을 반전할 수 있어 true/false를 C 원문의 방향으로 단정하지 않는다.
   [검사기](../../tools/qa/arm_conditions.py)는 원본 분모와 미관측 결과 집합을 비교한다.
@@ -23,6 +23,22 @@ Arm GCC와 같은 배포판의 gcov, gcov-tool, addr2line을 PATH에 둔다.
 - build-qemu/qa의 freertos-conditions.txt, freertos-outcomes.csv, freertos-gcov.json.gz,
   freertos-guards.csv, freertos-gaps.csv를 실행 증거로 보존한다. CI에서는 build-arm/qa를 사용한다.
   컴파일러 변경 시 계측 그래프와 호출 위치를 다시 확인한다.
+
+## 별도 피연산자 고장 시험
+
+기본 계측 후 별도 빌드에서 같은 시험과 [고장 시험 16개](../../tests/integration/qemu-cortex-m4/vendor_fault.c)를
+실행한다. 기본 빌드의 결과와 합산하지 않는다. 원본 소스는 유지하며 이 빌드에서만
+mpu_wrappers_v2.c에 `-fno-ipa-vrp -fno-ipa-cp -fno-inline`을 적용해 내부 검사 코드를 보존한다.
+[시험 도구](../../tools/qa/qemu_fault.py)는 사례마다 새 AN386을 시작하고 예상한 초기값과
+단언 호출 위치 또는 API 결과를 확인한다. idle 태스크 생성 실패 한 건이 T3690과 T3771을 함께 실행한다.
+
+- 196개 시험 중 189개 프로파일에서 분기 1064/1064, 마스킹 MC/DC 1052/1052를 관측했다.
+  두 빌드의 결과 식별자 목록도 비교한다. 같은 식별자가 동일한 기계어나 실행 조건을 보장하지는 않는다.
+  원자료는 `qa/operand-faults/`에 별도 저장한다.
+- 사례 1831은 제한 태스크 생성 결과가 성공인데 출력 핸들이 NULL인 상황이다.
+  래퍼가 성공을 그대로 반환하고 객체 슬롯을 반납하는 현상을 확인한다.
+  이 경우 태스크를 실행하지 않고 시험을 종료한다. 안전한 복구 여부는 확인하지 않았다.
+- 아래 미관측 원장과 도달 가능성 판단은 기본 빌드에만 적용한다.
 
 ## 시험 설계
 

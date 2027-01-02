@@ -66,14 +66,24 @@ def verify_vendor_gaps(totals, out):
         csv.writer(stream).writerows([header, *rows])
 
 
-def collect(build, guard_output=None):
+def collect(build, guard_output=None, inject=False):
     calls = {}
     tests = json.loads(subprocess.check_output(
         ["ctest", "--test-dir", build, "--show-only=json-v1"]))["tests"]
+    if inject:
+        from qemu_fault import CASES, vendor_fault
+        cmd = next(t["command"] for t in tests if t["name"] == "qemu_vendor_cursor")
+        for case in CASES:
+            tests.append({"name": f"qemu_operand_{case}", "case": case,
+                          "command": [*cmd[:-1], str(Path(cmd[-1]).with_name("osr_vendor_fault.elf"))]})
     names = set()
     for test in tests:
         name = test["name"]
-        result = subprocess.run(test["command"], cwd=build, timeout=30,
+        if "case" in test:
+            data = vendor_fault(test["command"], test["case"])
+            result = subprocess.CompletedProcess(test["command"], 0, data)
+        else:
+            result = subprocess.run(test["command"], cwd=build, timeout=30,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.returncode:
             raise ValueError(f"{name} failed: {result.stdout[-250:]}")
@@ -130,7 +140,7 @@ def outcomes(unit):
 VENDOR_FILES = {"tasks.c", "queue.c", "event_groups.c", "list.c", "portable/Common/mpu_wrappers_v2.c"}
 
 
-def report(build, out, tests, vendor=None):
+def report(build, out, tests, vendor=None, inject=False):
     prefix = "freertos" if vendor else "arm"
     # GCC emits header-only .gcno files even for disabled/filtered translation units.
     # The vendor build must supply counters for every selected translation unit.
@@ -177,6 +187,8 @@ def report(build, out, tests, vendor=None):
             for key, hit in sorted(results.items()):
                 writer.writerow([path, *key, int(hit)])
     summary = [f"{len(tests)} QEMU profiles, {len(POST)} POST tests without dumps"]
+    if vendor:
+        summary.insert(0, "FreeRTOS operand faults (separate build)" if inject else "FreeRTOS baseline")
     scopes = ["", *sorted(expected)] if vendor else ["", "kernel/", "arch/", "hal/"]
     for scope in scopes:
         counts = []
@@ -191,7 +203,17 @@ def report(build, out, tests, vendor=None):
     (out / f"{prefix}-conditions.txt").write_text("\n".join(summary) + "\n")
 
     if vendor:
-        verify_vendor_gaps(totals, out)
+        if inject:
+            from qemu_fault import CASES
+            expected_cases = {f"qemu_operand_{case}" for case in CASES}
+            if len(expected_cases) != 16 or not expected_cases.issubset(tests):
+                raise ValueError("Incomplete operand fault suite")
+            for metric, denominator in (("branch", 1064), ("mcdc", 1052)):
+                hits = [hit for results in totals.values() for key, hit in results.items() if key[3] == metric]
+                if len(hits) != denominator or not all(hits):
+                    raise ValueError(f"Fault profile incomplete: {metric} {sum(hits)}/{len(hits)}")
+        else:
+            verify_vendor_gaps(totals, out)
         if not {"qemu_vendor", "qemu_vendor_priority", "qemu_vendor_cursor", "qemu_port_fp"} <= set(tests):
             raise ValueError("Missing vendor scheduling tests")
         required = {"vGrantAccessToKernelObject", "vRevokeAccessToKernelObject",
@@ -206,6 +228,18 @@ def report(build, out, tests, vendor=None):
         raise ValueError("Incomplete ARM branch or masking MC/DC coverage. See arm-outcomes.csv")
 
 
+def compare_profiles(out):
+    """Require the same source outcomes, even when totals alone would agree."""
+    def inventory(directory):
+        with (directory / "freertos-outcomes.csv").open() as stream:
+            rows = csv.reader(stream)
+            next(rows)
+            return sorted(row[:-1] for row in rows)
+
+    if inventory(out) != inventory(out / "operand-faults"):
+        raise ValueError("Operand profile changed FreeRTOS outcome identities")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build-qemu"))
@@ -218,15 +252,26 @@ def main():
     if not (vendor / "tasks.c").is_file():
         raise ValueError("Configure the standard QEMU build first")
     out.mkdir(exist_ok=True)
+    for inject in ([False, True] if args.freertos else [False]):
+        dest = out / "operand-faults" if inject else out
+        dest.mkdir(exist_ok=True)
+        measure(base, vendor, dest, args, inject)
+    if args.freertos:
+        compare_profiles(out)
+
+
+def measure(base, vendor, out, args, inject):
     with tempfile.TemporaryDirectory(dir=base, prefix="gcov-") as work:
         build = Path(work)
         subprocess.run(["cmake", "-S", ".", "-B", build, "-DTARGET_ARCH=arm-cortex-m",
                         "-DSAFETY_ASIL_D=ON", "-DOPENSAFETY_QEMU_SMOKE=ON", "-DOPENSAFETY_QA=ON",
                         "-DOPENSAFETY_FREERTOS_COVERAGE=ON" if args.freertos else "-DOPENSAFETY_ARM_COVERAGE=ON",
                         "-DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-cortex-m4.cmake",
+                        *(["-DOSR_FAULT_PROFILE=ON"] if inject else []),
                         f"-DFETCHCONTENT_SOURCE_DIR_FREERTOS_KERNEL={vendor}"], check=True)
         subprocess.run(["cmake", "--build", build, "--parallel", "4"], check=True)
-        report(build, out, collect(build, out if args.freertos else None), vendor if args.freertos else None)
+        tests = collect(build, out if args.freertos else None, inject)
+        report(build, out, tests, vendor if args.freertos else None, inject)
 
 
 if __name__ == "__main__":

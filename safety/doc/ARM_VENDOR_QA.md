@@ -56,7 +56,7 @@
 
 ## ARM 진입점 커버리지
 
-[추적 도구](../../tools/qa/arm_coverage.py)는 CTest의 71개 시험을 다시 실행한다.
+[추적 도구](../../tools/qa/arm_coverage.py)는 CTest의 74개 시험을 다시 실행한다.
 QA 빌드의 ELF 함수 형식(STT_FUNC)과 -g1 소스 위치를 대조해 자체 커널, HAL, ARM 포트의 링크된 텍스트 진입점과
 Reset_Handler, osr_march_ram, osr_ram_failure, osr_rom_failure를 고른다.
 QEMU의 exec,nochain 로그에서 해당 주소로 시작하는 실행 블록을 찾는다.
@@ -132,9 +132,9 @@ QEMU가 필요하다. `sh tools/qa/run.sh`도 이 단계를 수행한다. 측정
 | MPS2 HAL | 292/292 | 292/292 |
 | 자체 C 파일 15개 합계 | 704/704 | 704/704 |
 
-기본 71개 통합 시험에 ARM으로 재컴파일한 단위 시험 12개를 별도 이미지로
-추가한다. 83개 모두 종료 상태를 검사한다. RAM·ROM 손상 거부 시험 7개는 정상
-종료 경로의 덤프 지점에 도달하지 않아 프로파일이 없다. 나머지 76개에서
+기본 74개 통합 시험에 ARM으로 재컴파일한 단위 시험 12개를 별도 이미지로
+추가한다. 86개 모두 종료 상태를 검사한다. RAM·ROM 손상 거부 시험 7개는 정상
+종료 경로의 덤프 지점에 도달하지 않아 프로파일이 없다. 나머지 79개에서
 세미호스팅으로 카운터를 수집한다. 종료 시 카운터 파일이 빠지면 실패한다.
 libgcov 연결 중 nosys의 파일 I/O 미구현 경고가 발생할 수 있다. 프로파일은
 타깃 파일 시스템을 사용하지 않고 gcov-tool merge-stream으로 호스트에서 병합한다.
@@ -302,7 +302,7 @@ MPU 래퍼 v2와 `configENABLE_ACCESS_CONTROL_LIST=1`을 사용한다. 스케줄
 ### FreeRTOS C 측정 범위
 
 기본 빌드 후 `python3 tools/qa/arm_conditions.py --freertos`로 별도 계측한다.
-일반 71개와 전용 시험 106개 중 부팅 거부 7개를 제외한 170개 프로파일을 병합한다.
+일반 74개와 전용 시험 106개 중 부팅 거부 7개를 제외한 173개 프로파일을 병합한다.
 [시험 구성과 미충족 결과별 도달 가능성 검토](FREERTOS_MCDC.md)를 함께 확인한다.
 로컬 Arm GCC 15.2.1 및 QEMU 11 결과는 다음과 같다.
 
@@ -318,7 +318,8 @@ MPU 래퍼 v2와 `configENABLE_ACCESS_CONTROL_LIST=1`을 사용한다. 스케줄
 - freertos-conditions.txt, freertos-outcomes.csv, freertos-gcov.json.gz가 각각 요약,
   결과별 관측 여부와 원자료다. 각 C 파일과 주요 커널 함수 실행, 세 서비스 시험의
   프로파일을 검사한다. CI 통과 시에도 미충족 분기 17개와 MC/DC 결과 17개가 남는다.
-  원장에 근거를 연결하고 분모를 유지한다. 최종 판정은 독립 검토 대상이다.
+  기본 빌드의 원장과 분모를 유지한다. [별도 고장 시험](FREERTOS_MCDC.md)에서
+  16개 사례를 추가한 결과는 operand-faults 디렉터리에 구분해 저장한다. 최종 판정은 독립 검토 대상이다.
 - 선택한 포트의 naked 함수에 계측 코드를 삽입하지 않도록 port.c와 어셈블리 래퍼는
   아래 명령 추적으로 검사한다. 비활성 번역 단위와 헤더는 이 C 분모에 포함하지 않는다.
   계측으로 특권 코드가 증가해 FreeRTOS 계측 이미지에만 64 KiB를 할당한다.
@@ -335,16 +336,29 @@ MPU 래퍼 v2와 `configENABLE_ACCESS_CONTROL_LIST=1`을 사용한다. 스케줄
   4개 주소를 확인한다. 조건부 명령의 주소 관측만으로 데이터 보존을 판단할 수 없어
   레지스터 대조 결과와 함께 사용한다. FPSCR 전체와 실기 지연은 별도 검증 대상이다.
 - [포트 오류 시험](../../tests/integration/qemu-cortex-m4/port_guard.c)은 임계 구역 중복
-  해제, 미지원 스케줄러 종료, IRQ9 우선순위 위반, PRIGROUP 오류를 개별 부팅에서
+  해제, 미지원 스케줄러 종료, IRQ9 우선순위 위반, PRIGROUP 오류, SVC 및 PendSV 벡터 누락을 개별 부팅에서
   검사한다. 지정한 함수에서 실제 단언 실패 호출이 관측돼야 한다.
+- [경계값 시험](../../tests/integration/qemu-cortex-m4/port_bounds.c)은 시스템 호출 범위 밖의
+  복귀 주소, 중첩 진입, 미사용 호출 번호를 거부할 때 저장된 스택과 PSP를 검사한다.
+  MPU 버퍼의 끝 경계, 권한 불일치 및 주소 넘침도 검사한다.
 - arm-instruction-gaps.csv는 동일 배치의 모든 이미지를 합친 뒤 남은 명령과 분기 방향을
   함수 기준 바이트 오프셋으로 기록한다. 예시 ELF의 해시와 PC를 함께 남긴다.
-  port.c의 나머지 13개 주소와 23개 방향에는 시작 설정 오류, 시스템 호출 거부,
-  버퍼 범위 및 함수 정렬 명령 등이 포함된다. 이 항목은 모두 분모에 남아 있다.
+  로컬 port.c에서 관측하지 못한 주소 10개는 NOP 7개와 첫 태스크 시작 후 복귀 코드 3개다.
+  남은 분기 방향 8개도 모두 분모에 유지한다.
+
+| 포트 함수와 바이트 오프셋 | 미관측 방향의 전제 |
+|---|---|
+| xPortStartScheduler +14, +28 | AN386의 Cortex-M4와 다른 두 Cortex-M7 CPU ID를 검사한다. |
+| xPortStartScheduler +86, +94 | 고정된 NVIC 우선순위 비트와 최대 시스템 호출 우선순위가 맞지 않아야 한다. |
+| xPortStartScheduler +180, +190 | MPU 유형이 설정과 달라야 한다. 첫 검사에서 실패하면 두 번째 비교까지 진행하지 않는다. |
+| vSystemCallExit +20 | 특권 영역의 시작 주소가 0이므로 그보다 작은 부호 없는 주소가 없다. |
+| xPortIsAuthorizedToAccessBuffer +58 | 유효한 시작 주소와 양수 길이가 주어지고 넘침 검사를 통과하면 마지막 주소가 영역 시작보다 작을 수 없다. |
+
+오프셋은 로컬 일반 빌드 기준이다. 툴체인이나 메모리 배치가 바뀌면 ELF와 CSV를 다시 대조한다.
 
 ### Thumb 명령과 분기
 
-`python3 tools/qa/arm_instructions.py`는 일반 빌드의 대표 시험 19개를 단일 명령
+`python3 tools/qa/arm_instructions.py`는 일반 빌드의 대표 시험 22개를 단일 명령
 단위로 다시 실행한다. [추적 코드](../../tools/qa/arm_instructions.py)가 ELF 심볼과
 objdump 명령을 대조하고 QEMU 실행 로그에서 주소를 수집한다. arm-instructions.csv에는
 시험명, 입력 ELF 해시, 함수, 명령 주소, 분기 목적지와 관측 여부가 남는다. ROM 손상은
@@ -353,7 +367,7 @@ objdump 명령을 대조하고 QEMU 실행 로그에서 주소를 수집한다. 
 | 로컬 관측 범위 | 명령 주소 | 직접 조건 분기 방향 |
 |---|---:|---:|
 | FreeRTOS MPU 시스템 호출 래퍼 24개 | 172/172 | 48/48 |
-| ARM_CM4_MPU/port.c의 링크된 함수 | 678/691 | 79/102 |
+| ARM_CM4_MPU/port.c의 링크된 함수 | 681/691 | 94/102 |
 | startup.S | 82/84 | 12/12 |
 | boot_post.S | 125/129 | 42/48 |
 | HardFault_Handler 공용 진입부 | 5/5 | 해당 없음 |

@@ -3,12 +3,25 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from arm_conditions import outcomes
+from arm_conditions import compare_profiles, outcomes
 from arm_instructions import decode
 from vendor_review import baseline_site
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_profile_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fault = root / "operand-faults"
+            fault.mkdir()
+            file = "freertos-outcomes.csv"
+            (root / file).write_text("term,covered\n0:true,0\n0:false,1\n")
+            (fault / file).write_text("term,covered\n0:false,1\n0:true,1\n")
+            compare_profiles(root)
+            (fault / file).write_text("term,covered\n0:false,1\n1:true,1\n")
+            with self.assertRaises(ValueError):
+                compare_profiles(root)
+
     def test_thumb_decode(self):
         self.assertEqual(decode("  80b8: d123    bne.n 8102 <fail>"), (0x80b8, 2, "bne.n", 0x8102))
         self.assertEqual(decode("  1f0: b940    cbnz r0, 204 <f+0x30>"), (0x1f0, 2, "cbnz", 0x204))

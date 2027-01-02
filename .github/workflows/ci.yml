@@ -81,7 +81,7 @@ jobs:
         if: always() && hashFiles('build-arm/qa/summary.txt') != ''
         run: |
           head -n 1 build-arm/qa/summary.txt >> "$GITHUB_STEP_SUMMARY"
-          for report in arm-summary arm-conditions arm-instructions freertos-conditions freertos-summary; do
+          for report in arm-summary arm-conditions arm-instructions freertos-conditions operand-faults/freertos-conditions freertos-summary; do
             if test -f "build-arm/qa/$report.txt"; then
               cat "build-arm/qa/$report.txt" >> "$GITHUB_STEP_SUMMARY"
             fi

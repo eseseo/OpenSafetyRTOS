@@ -13,6 +13,8 @@ from arm_coverage import TRACE
 
 BOOT = {"Reset_Handler": "startup.S", "osr_march_ram": "boot_post.S"}
 PORT_GUARDS = {
+    "qemu_port_svc_vector": "xPortStartScheduler",
+    "qemu_port_pendsv_vector": "xPortStartScheduler",
     "qemu_port_critical": "vPortExitCritical",
     "qemu_port_end": "vPortEndScheduler",
     "qemu_port_priority": "vPortValidateInterruptPriority",
@@ -20,6 +22,8 @@ PORT_GUARDS = {
 }
 TESTS = {
     **{test: {function} for test, function in PORT_GUARDS.items()},
+    "qemu_port_bounds": {"vSystemCallEnter", "vSystemCallExit", "xPortIsAuthorizedToAccessBuffer",
+                         "vPortStoreTaskMPUSettings", "vPortEndScheduler"},
     "qemu_port_fp": {"xPortPendSVHandler", "vSystemCallEnter", "vSystemCallExit", "vSVCHandler_C",
                      "vPortSwitchToUserMode", "xIsPrivileged", "vResetPrivilege", "vPortValidateInterruptPriority"},
     "qemu_cortex_m4_boot": {"Reset_Handler", "osr_march_ram", "xPortPendSVHandler",

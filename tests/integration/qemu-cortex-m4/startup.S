@@ -16,11 +16,17 @@
 .word osr_boot_test_fail         /* BusFault */
 .word osr_boot_test_fail         /* UsageFault */
 .word 0, 0, 0, 0
+#if OSR_PORT_GUARD == 5
+.word 0
+#else
 .word vPortSVCHandler
+#endif
 .word osr_boot_test_fail         /* DebugMonitor */
 .word 0
 #ifdef OSR_TEST_MPU_MATRIX
 .word osr_test_pendsv
+#elif OSR_PORT_GUARD == 6
+.word 0
 #else
 .word xPortPendSVHandler
 #endif

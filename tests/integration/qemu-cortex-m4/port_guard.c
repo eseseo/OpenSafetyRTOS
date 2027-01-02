@@ -56,6 +56,8 @@ static void probe(void *arg)
     if ((*(volatile uint32_t *)0xe000ed0cUL & 0x700U) != 0x700U) { __real_osr_boot_test_fail(); }
     armed = pdTRUE;
     vPortValidateInterruptPriority();
+#elif OSR_PORT_GUARD == 5 || OSR_PORT_GUARD == 6
+    armed = pdFALSE; /* The scheduler should have rejected the vector table. */
 #else
 #error "Unknown port assertion"
 #endif
@@ -67,6 +69,9 @@ int main(void)
     static StaticTask_t task;
     static StackType_t stack[512] __attribute__((aligned(2048)));
     if (!xTaskCreateStatic(probe, "guard", 512, NULL, portPRIVILEGE_BIT | 1U, stack, &task)) { return 1; }
+#if OSR_PORT_GUARD == 5 || OSR_PORT_GUARD == 6
+    armed = pdTRUE;
+#endif
     vTaskStartScheduler();
     return 1;
 }

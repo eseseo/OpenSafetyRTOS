@@ -32,6 +32,11 @@ if(OPENSAFETY_FREERTOS_COVERAGE)
     target_compile_definitions(freertos_config INTERFACE OSR_VENDOR_TICK=1)
     target_compile_options(freertos_kernel PRIVATE ${cov_flags})
     # Naked handlers and assembly wrappers must not receive compiler counters.
+    option(OSR_FAULT_PROFILE "Keep private guards for QEMU operand fault injection" OFF)
+    if(OSR_FAULT_PROFILE)
+        set_property(SOURCE "${freertos_kernel_SOURCE_DIR}/portable/Common/mpu_wrappers_v2.c"
+            TARGET_DIRECTORY freertos_kernel_port APPEND PROPERTY COMPILE_OPTIONS -fno-ipa-vrp -fno-ipa-cp -fno-inline)
+    endif()
     target_compile_options(freertos_kernel_port PRIVATE ${cov_flags} -fprofile-filter-files=mpu_wrappers_v2[.]c)
 elseif(OPENSAFETY_ARM_COVERAGE)
     foreach(lib opensafety_safety_function opensafety_arch_arm_cortex_m)
@@ -113,13 +118,17 @@ add_an386_test(osr_qemu_mailbox_protocol qemu_mailbox_protocol)
 target_compile_definitions(osr_qemu_mailbox_protocol PRIVATE OSR_TEST_MAILBOX_PROTOCOL=1)
 
 set(port_guard 0)
-foreach(reason IN ITEMS critical end priority grouping)
+foreach(reason IN ITEMS critical end priority grouping svc_vector pendsv_vector)
     math(EXPR port_guard "${port_guard} + 1")
     add_an386_test(osr_port_${reason} qemu_port_${reason})
     target_sources(osr_port_${reason} PRIVATE port_guard.c)
     target_compile_definitions(osr_port_${reason} PRIVATE OSR_ARM_UNIT=1 OSR_PORT_TEST=1 OSR_PORT_GUARD=${port_guard})
     target_link_options(osr_port_${reason} PRIVATE LINKER:--wrap=osr_boot_test_fail)
 endforeach()
+
+add_an386_test(osr_port_bounds qemu_port_bounds)
+target_sources(osr_port_bounds PRIVATE port_bounds.c)
+target_compile_definitions(osr_port_bounds PRIVATE OSR_ARM_UNIT=1 OSR_PORT_TEST=1)
 
 add_an386_test(osr_port_fp qemu_port_fp)
 target_sources(osr_port_fp PRIVATE port_fp.c)
@@ -236,6 +245,12 @@ target_link_options(osr_acl_update_revoke PRIVATE "LINKER:--wrap=vRevokeAccessTo
 
 # Isolate raw kernel / negative API tests from the monitored application.
 if(OPENSAFETY_FREERTOS_COVERAGE)
+    if(OSR_FAULT_PROFILE)
+        add_an386_image(osr_vendor_fault)
+        target_sources(osr_vendor_fault PRIVATE vendor_fault.c)
+        target_compile_definitions(osr_vendor_fault PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_CASES=1)
+        target_link_options(osr_vendor_fault PRIVATE LINKER:--wrap=osr_boot_test_fail)
+    endif()
     add_an386_test(osr_vendor_cursor qemu_vendor_cursor)
     target_sources(osr_vendor_cursor PRIVATE vendor_cursor.c)
     target_compile_definitions(osr_vendor_cursor PRIVATE OSR_ARM_UNIT=1 OSR_VENDOR_CASES=1)
