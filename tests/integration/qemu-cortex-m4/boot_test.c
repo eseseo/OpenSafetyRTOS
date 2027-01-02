@@ -30,6 +30,12 @@ extern const uint8_t osr_vectors[];
 extern const uint8_t osr_vectors_end[];
 #define SCB_VTOR (*(volatile const uint32_t *)0xE000ED08UL)
 static uint32_t vector_crc;
+#ifdef OSR_TEST_IVT_CRC
+static uint32_t vector_copy[48] __attribute__((aligned(256)));
+#define CHECKED_VECTORS ((const uint8_t *)vector_copy)
+#else
+#define CHECKED_VECTORS osr_vectors
+#endif
 #ifdef OSR_TEST_SAVED_MPU
 static volatile uint32_t saved_map_witness __attribute__((section(".noinit")));
 #define SAVED_MAP_WITNESS 0xDA7104ABU
@@ -546,6 +552,14 @@ static void system_reset(void *ctx)
     {
         osr_boot_test_fail();
     }
+    if (mps2_output_enabled() ||
+        safety_ivt_check(SCB_VTOR, CHECKED_VECTORS, vector_bytes(), vector_crc) != SAFETY_ERR_INTEGRITY)
+    {
+        osr_boot_test_fail();
+    }
+#ifdef OSR_TEST_IVT_CRC
+    if (SCB_VTOR != (uintptr_t)vector_copy || vector_copy[7] != 1U) { osr_boot_test_fail(); }
+#endif
     reset_witness = RESET_WITNESS;
     __asm__ volatile("dsb" ::: "memory");
 #endif
@@ -719,7 +733,7 @@ static void monitor_cycle(uint32_t now_ms)
         return;
     }
     if (mpu_status == SAFETY_ERR_STATE || !peripheral_policy(false) ||
-        safety_ivt_check(SCB_VTOR, osr_vectors, vector_bytes(), vector_crc) != SAFETY_OK)
+        safety_ivt_check(SCB_VTOR, CHECKED_VECTORS, vector_bytes(), vector_crc) != SAFETY_OK)
     {
         (void)safety_ss_enter(&monitor.state, SAFETY_SS_LEVEL3_EMERGENCY_RESET);
         osr_boot_test_fail();
@@ -966,11 +980,28 @@ static void verify_scheduler(void *argument)
 #ifdef OSR_FATAL_MPU_TEST
     inject_fatal_mpu_fault();
 #endif
+#ifdef OSR_TEST_IVT_CRC
+    /* Verify the active copy before changing a reserved, non-dispatched word. */
+    if (vector_bytes() != sizeof(vector_copy)) { osr_boot_test_fail(); }
+    for (size_t i = 0; i < sizeof(vector_copy); ++i)
+    {
+        ((uint8_t *)vector_copy)[i] = osr_vectors[i];
+    }
+    *(volatile uint32_t *)0xE000ED08UL = (uint32_t)(uintptr_t)vector_copy;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
+    if (vector_copy[7] != 0U ||
+        safety_ivt_check(SCB_VTOR, CHECKED_VECTORS, vector_bytes(), vector_crc) != SAFETY_OK)
+    {
+        osr_boot_test_fail();
+    }
+    vector_copy[7] = 1U;
+    __asm__ volatile("dsb" ::: "memory");
+#endif
     if (!mps2_safety_timer_start(2U, monitor_cycle, osr_boot_test_fail))
     {
         osr_boot_test_fail();
     }
-#ifdef OSR_TEST_IVT_RESET
+#if defined(OSR_TEST_IVT_RESET) && !defined(OSR_TEST_IVT_CRC)
     /* Select the identical reset-vector copy. IRQ8 still dispatches while
      * the safety monitor can observe the unexpected table address. */
     *(volatile uint32_t *)0xE000ED08UL = 0U;
@@ -1220,7 +1251,7 @@ void osr_boot_test_main(void)
     if (reset_witness == RESET_WITNESS)
     {
         reset_witness = 0U;
-        finish("VTOR mismatch entered Level 3 and restarted the Cortex-M4\n", 0U);
+        finish("Vector integrity error entered Level 3 and restarted the Cortex-M4\n", 0U);
     }
 #endif
 #ifdef OSR_TEST_LATE_WATCHDOG

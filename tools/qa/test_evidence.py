@@ -3,12 +3,44 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from arm_conditions import compare_profiles, outcomes
+from arm_conditions import compare_profiles, new_outcomes, outcomes
 from arm_instructions import decode
 from vendor_review import baseline_site
+from traceability import DOC, ROOT, check
+from watchdog_review import check_budget, inventory
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_watchdog_review(self):
+        check_budget(10, 5, 4, 12, 12)
+        for bounds in [(10, 6, 4, 12, 12), (10, 5, 5, 12, 12),
+                       (10, 5, 4, 12, 11), (0, 5, 4, 12, 12)]:
+            with self.assertRaises(ValueError):
+                check_budget(*bounds)
+        text = (ROOT / "hal/mps2/safety_io.c").read_text()
+        inventory(text)
+        for change in ["WDG_CTRL = 0U;", "WDG_CTRL &= 1U;", ""]:
+            with self.assertRaises(ValueError):
+                inventory(text.replace("WDG_CTRL = 3U;", change))
+
+    def test_traceability(self):
+        ssrs, fmea, matrix = [(DOC / f).read_text() for f in
+                              ("SSRS.md", "FMEA_TEMPLATE.md", "TRACEABILITY.md")]
+        check(ssrs, fmea, matrix, {})
+        for token in ["SSR-001-WDG", "FMEA-004", "hal/mps2/safety_io.c"]:
+            with self.assertRaises(ValueError):
+                check(ssrs, fmea, matrix.replace(token, "unknown", 1), {})
+        with self.assertRaises(ValueError):
+            check(ssrs, fmea, matrix, {"host": set()})
+
+    def test_outcome_witness(self):
+        key = ("f", 1, 3, "mcdc", 0, "0:false")
+        before, after = {"a.c": {key: False}}, {"a.c": {key: True}}
+        self.assertEqual(new_outcomes(before, after, "test"), [("test", "a.c", *key)])
+        for a, b in [(after, before), (after, after), (before, {}), (before, {"a.c": {}})]:
+            with self.assertRaises(ValueError):
+                new_outcomes(a, b, "test")
+
     def test_profile_identity(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

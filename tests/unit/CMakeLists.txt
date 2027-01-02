@@ -74,3 +74,9 @@ osr_add_unit_test(test_reset_history)
 osr_add_unit_test(test_clock_monitor)
 
 osr_add_unit_test(test_brownout)
+
+# Isolate the publisher failure in one executable. Other suites still use
+# the real publisher. The archive's channel_monitor.o is not pulled twice.
+osr_add_unit_test(test_publish_failure)
+target_sources(test_publish_failure PRIVATE ${OSR_ROOT}/kernel/safety/src/channel_monitor.c)
+target_compile_definitions(test_publish_failure PRIVATE safety_mailbox_publish=test_publish)

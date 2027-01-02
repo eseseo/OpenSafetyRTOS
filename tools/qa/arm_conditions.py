@@ -66,7 +66,7 @@ def verify_vendor_gaps(totals, out):
         csv.writer(stream).writerows([header, *rows])
 
 
-def collect(build, guard_output=None, inject=False):
+def collect(build, guard_output=None, inject=False, vendor=None):
     calls = {}
     tests = json.loads(subprocess.check_output(
         ["ctest", "--test-dir", build, "--show-only=json-v1"]))["tests"]
@@ -77,9 +77,14 @@ def collect(build, guard_output=None, inject=False):
             tests.append({"name": f"qemu_operand_{case}", "case": case,
                           "command": [*cmd[:-1], str(Path(cmd[-1]).with_name("osr_vendor_fault.elf"))]})
     names = set()
+    witnesses = []
+    previous = None
     for test in tests:
         name = test["name"]
         if "case" in test:
+            if previous is None:
+                previous = read_counts(build, vendor)[0]
+                verify_vendor_gaps(previous, guard_output)
             data = vendor_fault(test["command"], test["case"])
             result = subprocess.CompletedProcess(test["command"], 0, data)
         else:
@@ -102,7 +107,16 @@ def collect(build, guard_output=None, inject=False):
                                 input=data, capture_output=True, check=True)
         if merged.stderr:
             raise ValueError(f"{name} merge: {merged.stderr!r}")
+        if "case" in test:
+            current = read_counts(build, vendor)[0]
+            witnesses.extend(new_outcomes(previous, current, name))
+            previous = current
         names.add(name)
+    if inject:
+        with (guard_output / "witnesses.csv").open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["test", "file", "function", "graph", "line", "kind", "index", "term"])
+            writer.writerows(witnesses)
     if len(names) + len(POST) != len(tests) or not names:
         raise ValueError("Incomplete test set")
     if SCHED_FAULTS - names:
@@ -140,16 +154,22 @@ def outcomes(unit):
 VENDOR_FILES = {"tasks.c", "queue.c", "event_groups.c", "list.c", "portable/Common/mpu_wrappers_v2.c"}
 
 
-def report(build, out, tests, vendor=None, inject=False):
-    prefix = "freertos" if vendor else "arm"
-    # GCC emits header-only .gcno files even for disabled/filtered translation units.
-    # The vendor build must supply counters for every selected translation unit.
-    missing = [p for p in build.rglob("*.gcno") if not p.with_suffix(".gcda").is_file()]
-    if vendor:
-        selected = {Path(name).name for name in VENDOR_FILES}
-        missing = [p for p in missing if p.stem in selected]
-    if missing:
-        raise ValueError(f"Missing counter files: {missing}")
+def new_outcomes(previous, current, name):
+    """Credit only the first merged profile that completes each outcome."""
+    if previous.keys() != current.keys():
+        raise ValueError("Changed profile files")
+    added = []
+    for path, rows in current.items():
+        old = previous[path]
+        if old.keys() != rows.keys() or any(old[k] and not hit for k, hit in rows.items()):
+            raise ValueError(f"Changed or lost coverage in {path}")
+        added.extend((name, path, *k) for k, hit in rows.items() if hit and not old[k])
+    if not any(row[5] == "mcdc" for row in added):
+        raise ValueError(f"No new condition outcome for {name}")
+    return added
+
+
+def read_counts(build, vendor):
     totals = defaultdict(dict)
     graphs = defaultdict(dict)
     raw = []
@@ -171,6 +191,20 @@ def report(build, out, tests, vendor=None, inject=False):
                 version = variants.setdefault(graph, len(variants) + 1)
                 key = (name, version, line, kind, index, term)
                 totals[path][key] = totals[path].get(key, False) or hit
+    return totals, raw, executed
+
+
+def report(build, out, tests, vendor=None, inject=False):
+    prefix = "freertos" if vendor else "arm"
+    # GCC emits header-only .gcno files even for disabled/filtered translation units.
+    # The vendor build must supply counters for every selected translation unit.
+    missing = [p for p in build.rglob("*.gcno") if not p.with_suffix(".gcda").is_file()]
+    if vendor:
+        selected = {Path(name).name for name in VENDOR_FILES}
+        missing = [p for p in missing if p.stem in selected]
+    if missing:
+        raise ValueError(f"Missing counter files: {missing}")
+    totals, raw, executed = read_counts(build, vendor)
     expected = {p.relative_to(ROOT).as_posix() for d in
                 ("kernel/safety/src", "arch/arm-cortex-m/src", "hal/mps2")
                 for p in (ROOT / d).rglob("*.c")}
@@ -270,7 +304,7 @@ def measure(base, vendor, out, args, inject):
                         *(["-DOSR_FAULT_PROFILE=ON"] if inject else []),
                         f"-DFETCHCONTENT_SOURCE_DIR_FREERTOS_KERNEL={vendor}"], check=True)
         subprocess.run(["cmake", "--build", build, "--parallel", "4"], check=True)
-        tests = collect(build, out if args.freertos else None, inject)
+        tests = collect(build, out if args.freertos else None, inject, vendor)
         report(build, out, tests, vendor if args.freertos else None, inject)
 
 

@@ -197,6 +197,17 @@ def main():
         for key, observed in sorted(totals.items()):
             if not observed:
                 writer.writerow([*key, *locations[key]])
+    port_gaps = {}
+    for (source, function, _, _, kind), hit in totals.items():
+        if source == "port.c" and not hit and kind != "pc":
+            port_gaps[function] = port_gaps.get(function, 0) + 1
+    print("Unobserved port directions by function", port_gaps)
+    # Link layouts vary between host toolchains. Require review for any new
+    # missed direction outside the three documented groups.
+    limits = {"xPortStartScheduler": 6, "vSystemCallExit": 1,
+              "xPortIsAuthorizedToAccessBuffer": 1}
+    if any(n > limits.get(fn, 0) for fn, n in port_gaps.items()):
+        raise ValueError(f"Review port branch gaps: {port_gaps}")
     summary = []
     for source in sorted(set(BOOT.values()) | {"port.c", "mpu_wrappers_v2_asm.c", "fault_handlers.c"}):
         pcs = [hit for key, hit in totals.items() if key[0] == source and key[-1] == "pc"]

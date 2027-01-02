@@ -17,11 +17,15 @@ jobs:
         with:
           persist-credentials: false
       - name: Check QA evidence grouping
-        run: python3 tools/qa/test_evidence.py
+        run: |
+          python3 tools/qa/test_evidence.py
+          python3 tools/qa/watchdog_review.py
       - name: Configure and build host tests
         run: |
           cmake -S tests/unit -B build-host -DOPENSAFETY_QA=ON
           cmake --build build-host --parallel
+      - name: Check host requirement links
+        run: python3 tools/qa/traceability.py --host build-host
       - name: Run host tests
         run: ctest --test-dir build-host --output-on-failure --no-tests=error
 
@@ -54,6 +58,7 @@ jobs:
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cmake qemu-system-arm python3 binutils-arm-none-eabi
             qemu-system-arm --version
             ctest --test-dir build-arm --output-on-failure --no-tests=error
+            python3 tools/qa/traceability.py --arm build-arm
             python3 tools/qa/arm_coverage.py --build-dir build-arm
             python3 tools/qa/arm_instructions.py --build-dir build-arm
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends make gcc-arm-none-eabi libnewlib-arm-none-eabi

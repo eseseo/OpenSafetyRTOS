@@ -87,6 +87,9 @@ add_an386_test(osr_qemu_cortex_m4 qemu_cortex_m4_boot)
 add_an386_test(osr_qemu_ivt_reset qemu_ivt_level3_reset)
 target_compile_definitions(osr_qemu_ivt_reset PRIVATE OSR_TEST_IVT_RESET=1)
 
+add_an386_test(osr_qemu_ivt_crc qemu_ivt_crc_reset)
+target_compile_definitions(osr_qemu_ivt_crc PRIVATE OSR_TEST_IVT_RESET=1 OSR_TEST_IVT_CRC=1)
+
 add_an386_test(osr_qemu_stall_reset qemu_stall_output_watchdog_reset)
 target_compile_definitions(osr_qemu_stall_reset PRIVATE OSR_TEST_STALL_RESET=1)
 
@@ -185,6 +188,10 @@ if(OPENSAFETY_ARM_COVERAGE)
         target_sources(osr_arm_${name} PRIVATE "${suite}")
         target_compile_definitions(osr_arm_${name} PRIVATE OSR_ARM_UNIT=1)
         target_link_libraries(osr_arm_${name} PRIVATE opensafety::arch)
+        if(name STREQUAL "test_publish_failure")
+            target_compile_definitions(osr_arm_${name} PRIVATE test_publish=__wrap_safety_mailbox_publish)
+            target_link_options(osr_arm_${name} PRIVATE LINKER:--wrap=safety_mailbox_publish)
+        endif()
     endforeach()
 endif()
 

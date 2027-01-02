@@ -246,9 +246,13 @@ independence](docs/TEAM.md) · [Safety Case](safety/doc/SAFETY_CASE.md)
 | Functional Safety Concept (FSC) | OSR-FSC-001 | v1.3 | Revised, confirmation re-review pending |
 | SW Safety Requirements (SSRS) | OSR-SSRS-001 | v1.2 | Revised, confirmation re-review pending |
 | Assumptions of Use registry | OSR-AOU-001 | v1.0 | 🟢 Released |
-| Safety Case | OSR-SC-001 | v0.6 | In progress |
+| [Safety Case](safety/doc/SAFETY_CASE.md) | OSR-SC-001 | v0.7 | In progress |
+| [Failure modes](safety/doc/FMEA_TEMPLATE.md) | OSR-FMEA-001 | v0.3 | 13 open items |
+| [Interference analysis](safety/doc/FFI_ANALYSIS.md) | OSR-FFIA-001 | v0.1 | Reference configuration, review pending |
 | Safety Plan | OSR-SP-001 | v1.1 | In review |
 | Tool Qualification Plan | OSR-TQ-001 | v1.1 | Released |
+
+[Requirement and test matrix](safety/doc/TRACEABILITY.md) · [Integration manual](safety/doc/INTEGRATION_MANUAL.md) · [Release criteria](safety/doc/RELEASE_READINESS.md)
 
 QA review records: `safety/doc/reviews/OSR-CR-*.md`
 
@@ -286,6 +290,9 @@ cmake --build build-host
 ctest --test-dir build-host --output-on-failure --no-tests=error
 ```
 
+Run `bash tools/qa/host_coverage.sh` with Apple LLVM 21 for instrumented host tests.
+The 418/418 branch outcomes include a simulated publication failure.
+
 ### Code QA and MISRA C:2012
 
 With the host and QEMU prerequisites, Arm GNU Toolchain 14+ with Newlib,
@@ -308,7 +315,9 @@ for exclusions and the distinction between regression and release checks.
 The [FreeRTOS coverage review](safety/doc/FREERTOS_MCDC.md) records 1035/1052
 masking MC/DC outcomes in five pinned C files. The 17 outstanding outcomes
 remain in the denominator. CI checks the exact gaps and verifies the failing
-function in each of 103 isolated assertion tests.
+function in each of 103 isolated assertion tests. The separate operand fault
+build reached 1052/1052. Its witnesses.csv identifies the first added test
+that completed each previously missing outcome.
 
 ### Configured safety channels
 

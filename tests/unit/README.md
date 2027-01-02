@@ -19,30 +19,17 @@ ctest --test-dir build-host --output-on-failure
 호스트 gcc로 컴파일한다. 하드웨어 접근은 ops 구조체 주입으로 분리되어 있고,
 타깃 전용 코드(레지스터 백엔드, 예외 진입점)는 `__arm__` 가드로 제외된다.
 
-## 현재 테스트 (구현 완료)
+## 시험 및 범위
 
-| 테스트 파일 | 대상 모듈 | 검증 내용 | SSR |
-|------|-------------|-------------|-----|
-| test_crc32.c | kernel/safety/src/crc32.c | IEEE 802.3 known-answer 벡터("123456789"→0xCBF43926 등), 증분/일괄 일치, 단일 비트 민감도 | SSR-015-MBX |
-| test_mailbox.c | kernel/safety/src/mailbox.c | 정상 수신 / CRC 불일치 / Stale 경계값(MAX_AGE, MAX_AGE+1) / 범위 위반 / 길이 초과 / 3회 연속 실패 → Level 2 에스컬레이션 / 성공 시 카운터 리셋 | SSR-015~017 |
-| test_safe_state.c | kernel/safety/src/safe_state.c | 에스컬레이션 매트릭스(L1 카운터→L2, L2 재진입→L3, 직접 L2/L3), 단조성(무단 하향 전이 거부), 콜백 호출 검증 | SSR-020, SSR-021 |
-| test_watchdog.c | kernel/safety/src/watchdog.c | 체크포인트 비트마스크 kick 정책: 전체 통과 시에만 kick, 누락 시 kick 억제, 주기별 마스크 초기화 | SSR-030, SSR-031 |
-| test_mpu.c | arch/arm-cortex-m/src/mpu.c | 리전 인코딩(2의 거듭제곱 크기/정렬) 검증, 섀도 CRC 자체 손상 감지, 무결성 검사(리전/CTRL/베이스 변조 감지 + 즉시 복구) — 시뮬레이션 레지스터 파일 사용 | SSR-004, SSR-005 |
-| test_fault.c | arch/arm-cortex-m/src/fault_handlers.c | Fault 레코드 저장 + Safe State Level 3 전이 | SSR-006 |
+13개 호스트 시험의 모듈·SSR·검증 동작은 [추적표](../../safety/doc/TRACEABILITY.md)를 참조한다.
+ARM 계측 구성은 같은 시험을 개별 이미지로 재빌드한다. test_publish_failure는
+호스트에서 해당 실행 파일의 channel_monitor.c에만 시험 발행 함수를 연결하며,
+ARM에서는 링크 래퍼를 사용한다. 실패 시 순번을 유지하고 다음 성공 시 순환하는지 확인한다.
 
-## 커버리지 목표 (Phase 3에서 측정 도구 연동 예정)
-
-| 모듈 | 커버리지 목표 |
-|------|-------------|
-| Mailbox (CRC/타임스탬프/범위) | MC/DC 100% |
-| Watchdog kick 정책 | MC/DC 100% |
-| Safe State FSM | MC/DC 100% |
-| MPU 섀도/무결성 로직 | MC/DC 100% |
-| Fault Handler | MC/DC 100% |
-
-현재는 기능 단위 테스트만 구축된 상태이며, MC/DC **측정**(gcov+검증 도구)은
-아직 연동되지 않았다. 측정 결과가 인증 증거로 보관되기 전까지 커버리지 100%
-주장은 하지 않는다.
+저장소 루트에서 Apple LLVM 21로 `bash tools/qa/host_coverage.sh`를 실행하면
+build-host/qa/coverage.txt에 결과를 기록한다. 호스트 범위에서 라인 965/965,
+분기 418/418, MC/DC 131/131을 측정했다. ARM 전용 코드와 HAL, FreeRTOS는
+[별도 측정](../../safety/doc/ARM_VENDOR_QA.md)한다.
 
 ## 독립성 원칙
 
